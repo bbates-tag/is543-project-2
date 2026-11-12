@@ -15,6 +15,8 @@
 3. The `to-spec` skill turned the conversation into the final spec.
 4. Claude Code wrote the ERD, the Supabase schema (and tested its rules against a local Postgres), the storyboard, and a SwiftUI navigation shell that builds with no errors or warnings.
 
+<div style="break-before: page"></div>
+
 ## Screenshots
 
 <div class="shot" data-n="1">SCREENSHOT 1 — Claude Code open on this project (the app window showing the project folder and this session)</div>

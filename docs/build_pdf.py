@@ -16,8 +16,11 @@ CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 def with_screenshots(md: str) -> str:
     def swap(m):
         img = DOCS / "screenshots" / f"{m.group(1)}.png"
-        return f'<img class="shotimg" src="{img.as_uri()}">' if img.exists() else m.group(0)
-    return re.sub(r'<div class="shot" data-n="(\d)">.*?</div>', swap, md)
+        if not img.exists():
+            return m.group(0)
+        caption = m.group(2).split("—", 1)[-1].strip()   # placeholder text after the dash
+        return f'<figure><img class="shotimg" src="{img.as_uri()}"><figcaption>{caption}</figcaption></figure>'
+    return re.sub(r'<div class="shot" data-n="(\d)">(.*?)</div>', swap, md)
 
 
 def with_storyboard(md: str) -> str:
@@ -48,7 +51,9 @@ blockquote { color: #555; border-left: 3px solid #bbb; margin-left: 0; padding-l
 .mermaid svg { max-width: 100%; max-height: 8.6in; height: auto; }
 .shot { border: 2px dashed #888; height: 2.6in; display: flex; align-items: center; justify-content: center;
         text-align: center; padding: 0 1in; color: #555; margin: 0.25in 0; break-inside: avoid; }
-.shotimg { display: block; max-width: 100%; max-height: 4.2in; margin: 0.25in auto; border: 1px solid #999; break-inside: avoid; }
+figure { margin: 0.2in 0; break-inside: avoid; text-align: center; }
+figcaption { font-size: 9pt; color: #555; margin-top: 4px; }
+.shotimg { display: block; max-width: 100%; max-height: 3.4in; margin: 0 auto; border: 1px solid #999; }
 .cover { text-align: center; margin: 0 0 0.3in; } .cover h1 { border: 0; font-size: 24pt; margin-bottom: 0; }
 a { color: inherit; text-decoration: none; }
 </style></head><body>
