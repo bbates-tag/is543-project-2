@@ -39,10 +39,10 @@ docs/                        Earlier homework (HW 8 spec, ERD, storyboard)
 | Name | Where it lives | Value |
 |---|---|---|
 | `SUPABASE_URL` | `WhatsGood/WhatsGood/Secrets.plist` | `https://<YOUR-PROJECT-REF>.supabase.co` |
-| `SUPABASE_ANON_KEY` | `WhatsGood/WhatsGood/Secrets.plist` | `<YOUR-ANON-KEY>` (the public "anon" key) |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Edge Function runtime only | Provided automatically by Supabase. **Never** put the service role key in the app or in git. |
+| `SUPABASE_PUBLISHABLE_KEY` | `WhatsGood/WhatsGood/Secrets.plist` | `<YOUR-PUBLISHABLE-KEY>` (`sb_publishable_…`, the replacement for the legacy "anon" key) |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Edge Function runtime only | Provided automatically by Supabase. **Never** put the secret / service role key in the app or in git. |
 
-The anon key is safe to ship in an app: every table has row level security, so it can only do what the policies allow for the signed-in user. `Secrets.plist` is listed in `.gitignore`.
+The publishable key is safe to ship in an app: every table has row level security, so it can only do what the policies allow for the signed-in user. `Secrets.plist` is listed in `.gitignore`.
 
 ## Run it locally
 
@@ -65,7 +65,7 @@ The anon key is safe to ship in an app: every table has row level security, so i
 
 ### 2. iOS app
 
-1. Copy the secrets template and fill in the two values from **Project Settings → API** (Project URL and the `anon` public key):
+1. Copy the secrets template and fill in the two values from **Project Settings → API Keys** (Project URL `https://<ref>.supabase.co`, without `/rest/v1/`, and the **publishable** key):
    ```bash
    cp WhatsGood/Secrets.example.plist WhatsGood/WhatsGood/Secrets.plist
    ```

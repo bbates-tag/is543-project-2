@@ -1,24 +1,30 @@
 import Foundation
 import Supabase
 
-/// Reads the Supabase URL and anon key from `Secrets.plist`.
+/// Reads the Supabase URL and publishable key from `Secrets.plist`.
 ///
 /// `Secrets.plist` lives next to the Swift files, is gitignored, and is
 /// copied into the app bundle automatically. See `Secrets.example.plist`.
-/// Only the anon (public) key is ever in the app — row level security in the
-/// database decides what each signed-in user may do.
+/// Only the publishable key (`sb_publishable_...`, formerly the "anon" key)
+/// is ever in the app — row level security in the database decides what each
+/// signed-in user may do. The secret / service_role key never goes here.
 enum SupabaseConfig {
-    static func load(from bundle: Bundle = .main) -> (url: URL, anonKey: String)? {
+    static func load(from bundle: Bundle = .main) -> (url: URL, publishableKey: String)? {
         guard let fileURL = bundle.url(forResource: "Secrets", withExtension: "plist"),
               let data = try? Data(contentsOf: fileURL),
               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
               let urlString = plist["SUPABASE_URL"] as? String,
-              let url = URL(string: urlString), url.host != nil,
               !urlString.contains("YOUR-PROJECT-REF"),
-              let key = plist["SUPABASE_ANON_KEY"] as? String,
+              // Keep only https://<ref>.supabase.co, even if a path like
+              // /rest/v1/ was pasted in by mistake.
+              let parsed = URLComponents(string: urlString.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let scheme = parsed.scheme, let host = parsed.host,
+              let url = URL(string: "\(scheme)://\(host)"),
+              // Accept the old key name too, so either works.
+              let key = (plist["SUPABASE_PUBLISHABLE_KEY"] ?? plist["SUPABASE_ANON_KEY"]) as? String,
               !key.isEmpty, !key.hasPrefix("YOUR-")
         else { return nil }
-        return (url, key)
+        return (url, key.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }
 
@@ -46,7 +52,7 @@ struct Backend {
     /// has placeholder values. `static let` is created once, lazily.
     static let shared: Backend? = {
         guard let config = SupabaseConfig.load() else { return nil }
-        return Backend(client: SupabaseClient(supabaseURL: config.url, supabaseKey: config.anonKey))
+        return Backend(client: SupabaseClient(supabaseURL: config.url, supabaseKey: config.publishableKey))
     }()
 }
 

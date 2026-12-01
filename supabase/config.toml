@@ -7,5 +7,6 @@ enabled = true
 sql_paths = ["./seed.sql"]
 
 [functions.delete-account]
-# Supabase checks the JWT before the function runs; the function checks it again.
-verify_jwt = true
+# The function verifies the caller's token itself (auth.getUser), which works
+# with both legacy and new JWT signing keys, so the gateway check is off.
+verify_jwt = false
