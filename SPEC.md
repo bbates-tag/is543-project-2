@@ -1,0 +1,67 @@
+# DishReview — Project 2 Spec
+
+## Problem
+
+Restaurant reviews rate the whole restaurant. A 4.5-star place can still serve a bad dish, and a 3-star place can have one great plate. When you're deciding what to order, you have to dig through long reviews hoping someone mentioned a specific dish.
+
+DishReview rates **dishes**, not restaurants. Each dish has its own star average, so the best things on a menu rise to the top.
+
+## Users
+
+- **The diner deciding what to eat.** Near a restaurant (or choosing between a few) and wants to know which dishes are good before ordering.
+- **The contributor who just ate.** Wants to add the dish if it's missing and leave a quick star rating in a few seconds.
+
+Both are the same kind of signed-in account. There are no admin or restaurant-owner roles. Sign-in is required for everything, so every request has a known user and row level security can check ownership.
+
+## Entities
+
+| Entity | Fields | Rules |
+|---|---|---|
+| **Profile** | id (= auth user id), display_name, created_at | One per auth user, created by a trigger on sign-up. |
+| **Restaurant** | id, name, address, cuisine, price_level, latitude, longitude | Read-only to the app. 20 sample rows are seeded around Provo, UT. |
+| **Dish** | id, restaurant_id, created_by, name, description, price (optional), created_at, updated_at | Belongs to a restaurant. Name unique per restaurant (ignoring case). |
+| **Review** | id, dish_id, user_id, rating (1–5), comment (optional), created_at, updated_at | One per user per dish (unique constraint). |
+| **dish_ratings** (view) | every dish column + avg_rating, review_count | Computed by Postgres; the app never stores an average itself. |
+
+Relationships: a restaurant has many dishes; a dish has many reviews; a profile creates many dishes and writes many reviews. Deleting a user cascades to their profile and reviews; their dishes stay with `created_by = NULL` so other people's reviews aren't lost.
+
+## CRUD flows
+
+| Entity | Create | Read | Update | Delete |
+|---|---|---|---|---|
+| Profile | Automatic at sign-up (trigger copies the display name from sign-up metadata) | Any signed-in user (display names next to reviews) | Owner: change display name on the Profile screen | Owner: **Delete Account** → `delete-account` Edge Function |
+| Restaurant | — (seed data) | Explore list, sorted by distance | — | — |
+| Dish | Any signed-in user: **Add Dish** on a restaurant | Restaurant screen (best rated first), dish screen | Creator only: dish screen → ⋯ → Edit Dish | Creator only: dish screen → ⋯ → Delete Dish (its reviews go with it) |
+| Review | Any signed-in user, once per dish: **Write a Review** | Dish screen (all reviews + average + breakdown), My Reviews | Author only: **Edit Your Review** | Author only: in the review form, or swipe on My Reviews |
+
+### Who may do what (enforced in the database)
+
+The app hides edit/delete controls on content you don't own, but the real rule is in Postgres row level security:
+
+- `dishes`: insert requires `created_by = auth.uid()` (filled in by default); update/delete require `created_by = auth.uid()`.
+- `reviews`: insert/update/delete require `user_id = auth.uid()`.
+- `profiles`: update requires `id = auth.uid()`.
+- `restaurants`: select only.
+- Column-level grants stop the app from writing ids, owners or timestamps at all.
+
+### Delete account
+
+The app calls the `delete-account` Edge Function with the user's session token. The function verifies the token with Supabase Auth, then deletes that user with the service role key (which only exists on the server). Foreign keys clean up the rest.
+
+## Hosting choice
+
+**Supabase**, hosted on the public internet at `https://<project-ref>.supabase.co`.
+
+Why:
+- **No server to write or deploy.** Supabase gives a hosted Postgres database with an auto-generated REST API, so CRUD is just queries from the app.
+- **Auth is built in.** Email/password sign-up, sessions, token refresh, and keychain storage come from `supabase-swift`.
+- **Security lives next to the data.** Row level security policies say exactly who can change which rows, so a modified client still can't edit someone else's review.
+- **Relational data fits.** Restaurants → dishes → reviews is naturally relational; averages are a SQL `avg()` in a view instead of hand-maintained counters.
+- **One server-side function where it's needed.** Deleting an auth user requires the service role key, so that one action runs in an Edge Function instead of the app.
+- **Free tier** covers a class project, and it works the same from the simulator and a real phone.
+
+Client: **SwiftUI** with `@Observable` state, `async/await` networking, `NavigationStack` on iPhone and `NavigationSplitView` on iPad, and CoreLocation for distance sorting.
+
+## Out of scope
+
+Sign in with Apple, a live restaurant API (MapKit/Yelp), dish photos, TestFlight, offline mode, moderation.
