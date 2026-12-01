@@ -22,7 +22,7 @@ struct RootView: View {
                 ContentUnavailableView(
                     "Supabase isn't configured",
                     systemImage: "key.slash",
-                    description: Text("Copy DishReview/Secrets.example.plist to DishReview/DishReview/Secrets.plist, fill in your project URL and anon key, and rebuild."))
+                    description: Text("Copy WhatsGood/Secrets.example.plist to WhatsGood/WhatsGood/Secrets.plist, fill in your project URL and anon key, and rebuild."))
             } else {
                 switch appState.authStatus {
                 case .restoring:

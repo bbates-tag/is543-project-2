@@ -35,7 +35,7 @@ struct SignInView: View {
                     Image(systemName: "fork.knife.circle.fill")
                         .font(.system(size: 72))
                         .foregroundStyle(Color.accentColor)
-                    Text("DishReview").font(.largeTitle.bold())
+                    Text("What's Good?").font(.largeTitle.bold())
                     Text("Know what's good before you order.")
                         .foregroundStyle(.secondary)
                 }

@@ -1,6 +1,6 @@
-# Minimal Supabase CLI config for DishReview.
+# Minimal Supabase CLI config for What's Good? (WhatsGood).
 # `supabase link --project-ref <ref>` connects this folder to the hosted project.
-project_id = "dishreview"
+project_id = "whatsgood"
 
 [db.seed]
 enabled = true

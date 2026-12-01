@@ -1,4 +1,4 @@
--- DishReview seed data.
+-- What's Good? seed data.
 --
 -- *** SAMPLE DATA ***
 -- These 20 restaurants are made up for the class demo. The names are

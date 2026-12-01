@@ -8,7 +8,7 @@
 ---
 
 ### 1. Intro (20 s)
-"DishReview rates dishes, not restaurants. A restaurant can be great overall and still have a dish you should skip. Here every dish has its own star average."
+"What's Good? rates dishes, not restaurants. A restaurant can be great overall and still have a dish you should skip. Here every dish has its own star average."
 
 ### 2. Sign up (30 s)
 1. Tap **Sign Up**. Enter a display name, the email, and a password. Tap **Create Account**.

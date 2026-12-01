@@ -1,4 +1,4 @@
--- DishReview: initial schema (Project 2).
+-- What's Good?: initial schema (Project 2).
 --
 -- Tables:   profiles, restaurants, dishes, reviews
 -- View:     dish_ratings (every dish + its average rating and review count)

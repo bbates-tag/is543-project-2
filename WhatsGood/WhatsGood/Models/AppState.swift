@@ -62,7 +62,7 @@ enum LoadState: Equatable {
 /// `@MainActor` means every property and method runs on the main thread, so
 /// after an `await` on a network call we can update UI state safely.
 ///
-/// It's created once in `DishReviewApp` and handed down with
+/// It's created once in `WhatsGoodApp` and handed down with
 /// `.environment(appState)`. Views read it with
 /// `@Environment(AppState.self) private var appState` and call its async
 /// methods; AppState calls the services in `Backend`.
@@ -165,7 +165,7 @@ final class AppState {
 
     // MARK: - Auth
 
-    /// Runs for the life of the app (started by `.task` in DishReviewApp).
+    /// Runs for the life of the app (started by `.task` in WhatsGoodApp).
     ///
     /// `authStateChanges` is an AsyncSequence: the `for await` loop wakes up
     /// every time Supabase Auth reports an event. The first event is

@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct DishReviewApp: App {
+struct WhatsGoodApp: App {
     /// The app owns the one AppState. `@State` keeps it alive for the life of
     /// the app (SwiftUI won't recreate it when the App struct is rebuilt).
     @State private var appState = AppState()

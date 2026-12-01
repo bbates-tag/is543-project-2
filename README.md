@@ -1,4 +1,4 @@
-# DishReview
+# What's Good?
 
 A SwiftUI app for iPhone and iPad. Find restaurants sorted by how close they are, then review specific dishes so other people know what's good on the menu. A dish is "good" based on its average star rating.
 
@@ -18,8 +18,8 @@ The backend is the hosted Supabase project; there is no server to run locally. T
 ## Repository layout
 
 ```
-DishReview/                  Xcode project (the app)
-  DishReview/
+WhatsGood/                  Xcode project (the app)
+  WhatsGood/
     Backend/                 SupabaseClient + service types (Auth, Restaurant, Dish, Review, Profile)
     Models/                  Codable models, AppState (@Observable), LocationManager
     Views/                   SwiftUI screens (iPhone tabs + iPad split view)
@@ -38,8 +38,8 @@ docs/                        Earlier homework (HW 8 spec, ERD, storyboard)
 
 | Name | Where it lives | Value |
 |---|---|---|
-| `SUPABASE_URL` | `DishReview/DishReview/Secrets.plist` | `https://<YOUR-PROJECT-REF>.supabase.co` |
-| `SUPABASE_ANON_KEY` | `DishReview/DishReview/Secrets.plist` | `<YOUR-ANON-KEY>` (the public "anon" key) |
+| `SUPABASE_URL` | `WhatsGood/WhatsGood/Secrets.plist` | `https://<YOUR-PROJECT-REF>.supabase.co` |
+| `SUPABASE_ANON_KEY` | `WhatsGood/WhatsGood/Secrets.plist` | `<YOUR-ANON-KEY>` (the public "anon" key) |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Edge Function runtime only | Provided automatically by Supabase. **Never** put the service role key in the app or in git. |
 
 The anon key is safe to ship in an app: every table has row level security, so it can only do what the policies allow for the signed-in user. `Secrets.plist` is listed in `.gitignore`.
@@ -67,9 +67,9 @@ The anon key is safe to ship in an app: every table has row level security, so i
 
 1. Copy the secrets template and fill in the two values from **Project Settings → API** (Project URL and the `anon` public key):
    ```bash
-   cp DishReview/Secrets.example.plist DishReview/DishReview/Secrets.plist
+   cp WhatsGood/Secrets.example.plist WhatsGood/WhatsGood/Secrets.plist
    ```
-2. Open `DishReview/DishReview.xcodeproj` in Xcode 16 or later. The `supabase-swift` package resolves automatically.
+2. Open `WhatsGood/WhatsGood.xcodeproj` in Xcode 16 or later. The `supabase-swift` package resolves automatically.
 3. Pick an iPhone or iPad simulator and press **Run** (⌘R).
 4. On a real iPhone: select your team under **Signing & Capabilities**, plug in the phone, enable Developer Mode, run, then trust the developer certificate in **Settings → General → VPN & Device Management**.
 
@@ -78,7 +78,7 @@ If `Secrets.plist` is missing or still has placeholders, the app shows a "Supaba
 ### Build from the command line
 
 ```bash
-xcodebuild -project DishReview/DishReview.xcodeproj -scheme DishReview -destination 'platform=iOS Simulator,name=iPhone 17' build
+xcodebuild -project WhatsGood/WhatsGood.xcodeproj -scheme WhatsGood -destination 'platform=iOS Simulator,name=iPhone 17' build
 ```
 
 ## Features

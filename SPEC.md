@@ -1,10 +1,10 @@
-# DishReview — Project 2 Spec
+# What's Good? — Project 2 Spec
 
 ## Problem
 
 Restaurant reviews rate the whole restaurant. A 4.5-star place can still serve a bad dish, and a 3-star place can have one great plate. When you're deciding what to order, you have to dig through long reviews hoping someone mentioned a specific dish.
 
-DishReview rates **dishes**, not restaurants. Each dish has its own star average, so the best things on a menu rise to the top.
+What's Good? rates **dishes**, not restaurants. Each dish has its own star average, so the best things on a menu rise to the top.
 
 ## Users
 

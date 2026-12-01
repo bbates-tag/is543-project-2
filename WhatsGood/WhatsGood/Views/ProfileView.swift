@@ -87,7 +87,7 @@ struct ProfileView: View {
         }
         .navigationTitle("Profile")
         .refreshable { await appState.loadAll() }
-        .confirmationDialog("Sign out of DishReview?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+        .confirmationDialog("Sign out of What's Good?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign Out", role: .destructive) { Task { await appState.signOut() } }
         }
         .confirmationDialog("Delete your account?", isPresented: $confirmDeleteAccount, titleVisibility: .visible) {

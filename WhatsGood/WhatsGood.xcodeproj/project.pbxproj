@@ -7,13 +7,13 @@
 	objects = {
 
 /* Begin PBXFileReference section */
-		AA0000000000000000000120 /* DishReview.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DishReview.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA0000000000000000000120 /* WhatsGood.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WhatsGood.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		AA0000000000000000000010 /* DishReview */ = {
+		AA0000000000000000000010 /* WhatsGood */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = DishReview;
+			path = WhatsGood;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -32,7 +32,7 @@
 		AA0000000000000000000001 = {
 			isa = PBXGroup;
 			children = (
-				AA0000000000000000000010 /* DishReview */,
+				AA0000000000000000000010 /* WhatsGood */,
 				AA0000000000000000000020 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -40,7 +40,7 @@
 		AA0000000000000000000020 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				AA0000000000000000000120 /* DishReview.app */,
+				AA0000000000000000000120 /* WhatsGood.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -48,9 +48,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		AA0000000000000100000000 /* DishReview */ = {
+		AA0000000000000100000000 /* WhatsGood */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = AA0000000000000110000000 /* Build configuration list for PBXNativeTarget "DishReview" */;
+			buildConfigurationList = AA0000000000000110000000 /* Build configuration list for PBXNativeTarget "WhatsGood" */;
 			buildPhases = (
 				AA0000000000000120000000 /* Sources */,
 				AA0000000000000130000000 /* Frameworks */,
@@ -61,11 +61,11 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				AA0000000000000000000010 /* DishReview */,
+				AA0000000000000000000010 /* WhatsGood */,
 			);
-			name = DishReview;
-			productName = DishReview;
-			productReference = AA0000000000000000000120 /* DishReview.app */;
+			name = WhatsGood;
+			productName = WhatsGood;
+			productReference = AA0000000000000000000120 /* WhatsGood.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -83,7 +83,7 @@
 					};
 				};
 			};
-			buildConfigurationList = AA0000000000000010000000 /* Build configuration list for PBXProject "DishReview" */;
+			buildConfigurationList = AA0000000000000010000000 /* Build configuration list for PBXProject "WhatsGood" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -97,7 +97,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				AA0000000000000100000000 /* DishReview */,
+				AA0000000000000100000000 /* WhatsGood */,
 			);
 		};
 /* End PBXProject section */
@@ -188,8 +188,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = DishReview;
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "DishReview uses your location to sort restaurants by how close they are.";
+				INFOPLIST_KEY_CFBundleDisplayName = "What's Good?";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "What's Good? uses your location to sort restaurants by how close they are.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -200,7 +200,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = edu.is543.DishReview;
+				PRODUCT_BUNDLE_IDENTIFIER = edu.is543.WhatsGood;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -219,8 +219,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = DishReview;
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "DishReview uses your location to sort restaurants by how close they are.";
+				INFOPLIST_KEY_CFBundleDisplayName = "What's Good?";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "What's Good? uses your location to sort restaurants by how close they are.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -231,7 +231,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = edu.is543.DishReview;
+				PRODUCT_BUNDLE_IDENTIFIER = edu.is543.WhatsGood;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -244,7 +244,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		AA0000000000000010000000 /* Build configuration list for PBXProject "DishReview" */ = {
+		AA0000000000000010000000 /* Build configuration list for PBXProject "WhatsGood" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				AA0000000000000011000000 /* Debug */,
@@ -253,7 +253,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		AA0000000000000110000000 /* Build configuration list for PBXNativeTarget "DishReview" */ = {
+		AA0000000000000110000000 /* Build configuration list for PBXNativeTarget "WhatsGood" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				AA0000000000000111000000 /* Debug */,
