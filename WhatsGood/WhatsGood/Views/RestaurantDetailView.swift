@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Restaurant info header + its dishes, best-rated first.
+/// Restaurant info header + its dishes, best-rated first, and an Add Dish button.
 ///
 /// Used in two places:
 /// - iPhone: pushed on a NavigationStack; rows are NavigationLinks.
@@ -38,6 +38,29 @@ struct RestaurantDetailView: View {
                                 }
                             }
                         }
+                    }
+                }
+            }
+            .overlay {
+                if restaurant.dishes.isEmpty {
+                    ContentUnavailableView {
+                        Label("No dishes yet", systemImage: "fork.knife")
+                    } description: {
+                        Text("Be the first to add a dish from \(restaurant.name).")
+                    } actions: {
+                        Button("Add Dish") {
+                            appState.dishFormTarget = .add(restaurantID: restaurant.id)
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    .padding(.top, 220) // sit below the header
+                }
+            }
+            .refreshable { await appState.loadAll() }
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Add Dish", systemImage: "plus") {
+                        appState.dishFormTarget = .add(restaurantID: restaurant.id)
                     }
                 }
             }

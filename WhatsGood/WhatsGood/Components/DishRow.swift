@@ -20,17 +20,25 @@ struct DishRow: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(dish.name).font(.headline)
-                Text(dish.details)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                if !dish.details.isEmpty {
+                    Text(dish.details)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
                 HStack(spacing: 6) {
                     StarRatingView(rating: dish.averageRating, size: 12)
-                    Text(dish.averageRating, format: .number.precision(.fractionLength(1)))
-                        .font(.caption.weight(.semibold))
-                    Text("(\(dish.reviewCount))")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    if dish.reviewCount == 0 {
+                        Text("No reviews yet")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(dish.averageRating, format: .number.precision(.fractionLength(1)))
+                            .font(.caption.weight(.semibold))
+                        Text("(\(dish.reviewCount))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             Spacer(minLength: 4)

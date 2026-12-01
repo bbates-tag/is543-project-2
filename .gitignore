@@ -1,0 +1,13 @@
+# Secrets: never commit real Supabase keys.
+Secrets.plist
+**/Secrets.plist
+.env
+.env.*
+supabase/.temp/
+supabase/.branches/
+
+# Xcode / macOS
+DerivedData/
+build/
+xcuserdata/
+.DS_Store

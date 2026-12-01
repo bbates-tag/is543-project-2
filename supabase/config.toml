@@ -1,0 +1,12 @@
+# Minimal Supabase CLI config for What's Good? (WhatsGood).
+# `supabase link --project-ref <ref>` connects this folder to the hosted project.
+project_id = "whatsgood"
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[functions.delete-account]
+# The function verifies the caller's token itself (auth.getUser), which works
+# with both legacy and new JWT signing keys, so the gateway check is off.
+verify_jwt = false

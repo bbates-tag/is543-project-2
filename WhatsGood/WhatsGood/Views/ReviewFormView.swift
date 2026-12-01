@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Add or edit the signed-in user's review of one dish.
-/// Saving only changes AppState in memory — nothing is persisted.
+/// Save inserts or updates the row in Supabase; Delete removes it. Only the
+/// author's own review ever reaches this form (it's looked up by user id).
 struct ReviewFormView: View {
     @Environment(AppState.self) private var appState
     /// `dismiss` is an action SwiftUI provides; calling it closes this sheet.
@@ -15,6 +16,8 @@ struct ReviewFormView: View {
     @State private var text = ""
     @State private var didLoad = false
     @State private var confirmDelete = false
+    @State private var isSaving = false
+    @State private var errorMessage: String?
 
     private var existing: Review? { appState.myReview(forDish: dishID) }
     private var isEditing: Bool { existing != nil }
@@ -51,9 +54,17 @@ struct ReviewFormView: View {
                         .lineLimit(4...10)
                 }
 
+                if let errorMessage {
+                    Section {
+                        Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.red)
+                    }
+                }
+
                 if isEditing {
                     Section {
                         Button("Delete Review", role: .destructive) { confirmDelete = true }
+                            .disabled(isSaving)
                     }
                 }
             }
@@ -64,18 +75,18 @@ struct ReviewFormView: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        appState.saveReview(dishID: dishID, rating: rating,
-                                            text: text.trimmingCharacters(in: .whitespacesAndNewlines))
-                        dismiss()
+                    if isSaving {
+                        ProgressView()
+                    } else {
+                        Button("Save") { Task { await save() } }
+                            .disabled(rating == 0) // a rating is required
                     }
-                    .disabled(rating == 0) // a rating is required
                 }
             }
+            .interactiveDismissDisabled(isSaving)
             .confirmationDialog("Delete your review?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete", role: .destructive) {
-                    appState.deleteReview(dishID: dishID)
-                    dismiss()
+                    Task { await delete() }
                 }
             }
             .onAppear {
@@ -87,6 +98,31 @@ struct ReviewFormView: View {
                     text = existing.text
                 }
             }
+        }
+    }
+
+    private func save() async {
+        isSaving = true
+        errorMessage = nil
+        defer { isSaving = false }
+        do {
+            try await appState.saveReview(dishID: dishID, rating: rating,
+                                          text: text.trimmingCharacters(in: .whitespacesAndNewlines))
+            dismiss()
+        } catch {
+            errorMessage = friendlyMessage(for: error)
+        }
+    }
+
+    private func delete() async {
+        isSaving = true
+        errorMessage = nil
+        defer { isSaving = false }
+        do {
+            try await appState.deleteReview(dishID: dishID)
+            dismiss()
+        } catch {
+            errorMessage = friendlyMessage(for: error)
         }
     }
 
@@ -106,7 +142,7 @@ struct ReviewFormView: View {
 #Preview("Edit") {
     Text("Dish screen")
         .sheet(isPresented: .constant(true)) {
-            ReviewFormView(dishID: "d6")
+            ReviewFormView(dishID: "d10")
         }
         .environment(AppState.preview)
 }

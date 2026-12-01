@@ -13,7 +13,7 @@ The public face of a user: a unique display name shown beside their reviews and 
 _Avoid_: Account details, username
 
 **Restaurant**:
-A place found through Apple Maps that has at least one dish in the app. A place with no dishes is just a search result, not a restaurant record.
+A place to eat, stored in the restaurants table. In Project 2 these are seeded sample rows around Provo and are read-only to the app.
 _Avoid_: Place, venue, location
 
 **Rating**:
@@ -33,5 +33,5 @@ One user's star rating of one dish. A user has at most one review per dish.
 _Avoid_: Rating (that is the star value inside a review), comment
 
 **Dish creator**:
-The user who added a dish. Only the dish creator may edit it, and may delete it only while no other user has reviewed it.
+The user who added a dish. Only the dish creator may edit or delete it; deleting a dish also deletes its reviews.
 _Avoid_: Owner, author
