@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import Supabase
 
 // MARK: - Navigation types
 
@@ -31,30 +32,70 @@ struct ReviewTarget: Identifiable, Hashable {
     var id: String { dishID }
 }
 
+/// What the Add/Edit Dish sheet is for.
+enum DishFormTarget: Identifiable, Hashable {
+    case add(restaurantID: String)
+    case edit(dishID: String)
+
+    var id: String {
+        switch self {
+        case .add(let id): "add-\(id)"
+        case .edit(let id): "edit-\(id)"
+        }
+    }
+}
+
+/// Where a screen's data is in its trip from the server.
+enum LoadState: Equatable {
+    case idle, loading, loaded
+    case failed(String)
+}
+
 // MARK: - AppState
 
-/// The single source of truth for the whole prototype.
+/// The single source of truth for the app.
 ///
 /// `@Observable` (iOS 17+, the Observation framework) makes SwiftUI watch
-/// this class automatically. Any view that *reads* a property in its `body`
-/// re-renders when that property changes — and only those views. No
-/// `@Published` or `ObservableObject` boilerplate is needed.
+/// this class automatically: any view that *reads* a property in its `body`
+/// re-renders when that property changes.
+///
+/// `@MainActor` means every property and method runs on the main thread, so
+/// after an `await` on a network call we can update UI state safely.
 ///
 /// It's created once in `DishReviewApp` and handed down with
-/// `.environment(appState)`. Any view can grab it with
-/// `@Environment(AppState.self) private var appState`.
+/// `.environment(appState)`. Views read it with
+/// `@Environment(AppState.self) private var appState` and call its async
+/// methods; AppState calls the services in `Backend`.
+@MainActor
 @Observable
 final class AppState {
 
-    // Data (mock, in-memory only)
-    var users: [User]
-    var restaurants: [Restaurant]
+    enum AuthStatus: Equatable {
+        /// Checking the keychain for a saved session at launch.
+        case restoring
+        case signedOut
+        case signedIn
+    }
 
-    // Fake auth: no server — signing in just flips this flag.
-    var isSignedIn: Bool
-    var currentUserID: String
-    /// Only used to open the auth screen on "Sign Up" for screenshots.
-    var startOnSignUp = false
+    // Backend (nil when Secrets.plist is missing — RootView explains)
+    @ObservationIgnored let backend: Backend?
+    var isConfigured: Bool { backend != nil }
+
+    // Auth
+    var authStatus: AuthStatus
+    var currentUserID = ""
+    var email = ""
+    var profile: Profile?
+
+    // Data
+    var restaurants: [Restaurant] = []
+    var myReviews: [Review] = []
+    var loadState: LoadState = .idle
+    /// Which dishes' reviews are being fetched right now.
+    var loadingReviewsFor: Set<String> = []
+
+    // Location
+    let location = LocationManager()
 
     // Explore filters (shared by iPhone list and iPad sidebar)
     var searchText = ""
@@ -69,25 +110,22 @@ final class AppState {
     var sidebarSelection: SidebarItem?
     var selectedDishID: String?
 
-    // Sheet
+    // Sheets and alerts
     var reviewTarget: ReviewTarget?
+    var dishFormTarget: DishFormTarget?
+    /// Shown as an alert by RootView. Set it to report a failed action.
+    var alertMessage: String?
 
-    init(users: [User] = MockData.users,
-         restaurants: [Restaurant] = MockData.restaurants,
-         isSignedIn: Bool = true) {
-        self.users = users
-        self.restaurants = restaurants
-        self.isSignedIn = isSignedIn
-        self.currentUserID = MockData.currentUserID
+    init(backend: Backend? = Backend.shared) {
+        self.backend = backend
+        self.authStatus = backend == nil ? .signedOut : .restoring
     }
 
     // MARK: Lookups
 
-    var currentUser: User? { users.first { $0.id == currentUserID } }
-
-    func user(id: String) -> User? { users.first { $0.id == id } }
-
-    func restaurant(id: String) -> Restaurant? { restaurants.first { $0.id == id } }
+    func restaurant(id: String) -> Restaurant? {
+        restaurants.first { $0.id == id }.map(withDistance)
+    }
 
     func dish(id: String) -> Dish? {
         for restaurant in restaurants {
@@ -96,11 +134,15 @@ final class AppState {
         return nil
     }
 
+    func isMine(_ dish: Dish) -> Bool { dish.createdBy == currentUserID }
+
     /// Restaurants that match the search text and are within the distance
-    /// filter, nearest first.
+    /// filter, nearest first. Reading `location` here means SwiftUI re-sorts
+    /// the list automatically when a new GPS fix arrives.
     var filteredRestaurants: [Restaurant] {
         let query = searchText.trimmingCharacters(in: .whitespaces)
         return restaurants
+            .map(withDistance)
             .filter { $0.distanceMiles <= maxDistance.rawValue }
             .filter { restaurant in
                 query.isEmpty
@@ -111,131 +153,275 @@ final class AppState {
             .sorted { $0.distanceMiles < $1.distanceMiles }
     }
 
-    /// Every review written by the signed-in user, newest first.
-    var myReviews: [Review] {
-        restaurants
-            .flatMap { $0.dishes }
-            .flatMap { $0.reviews }
-            .filter { $0.userID == currentUserID }
-            .sorted { $0.date > $1.date }
+    private func withDistance(_ restaurant: Restaurant) -> Restaurant {
+        var copy = restaurant
+        copy.distanceMiles = location.miles(toLatitude: restaurant.latitude, longitude: restaurant.longitude)
+        return copy
     }
 
     func myReview(forDish dishID: String) -> Review? {
-        dish(id: dishID)?.reviews.first { $0.userID == currentUserID }
+        myReviews.first { $0.dishID == dishID }
     }
 
-    // MARK: Actions (in-memory only)
+    // MARK: - Auth
 
-    /// Fake sign in / sign up. Any non-empty email works.
-    func signIn(email: String, displayName: String? = nil) {
-        if var me = currentUser {
-            me.email = email
-            if let displayName, !displayName.isEmpty { me.displayName = displayName }
-            if let index = users.firstIndex(where: { $0.id == me.id }) { users[index] = me }
+    /// Runs for the life of the app (started by `.task` in DishReviewApp).
+    ///
+    /// `authStateChanges` is an AsyncSequence: the `for await` loop wakes up
+    /// every time Supabase Auth reports an event. The first event is
+    /// `.initialSession`, which carries the session saved in the keychain
+    /// (or nil) — that's how "stay signed in between launches" works.
+    func listenForAuthChanges() async {
+        guard let backend else { return }
+        for await (event, session) in backend.client.auth.authStateChanges {
+            switch event {
+            case .initialSession, .signedIn, .tokenRefreshed, .userUpdated:
+                if let session {
+                    await didSignIn(user: session.user)
+                } else {
+                    didSignOut()
+                }
+            case .signedOut, .userDeleted:
+                didSignOut()
+            default:
+                break
+            }
         }
-        isSignedIn = true
     }
 
-    func signOut() {
-        isSignedIn = false
+    private func didSignIn(user: User) async {
+        let id = user.id.uuidString.lowercased()
+        email = user.email ?? ""
+        guard id != currentUserID || authStatus != .signedIn else { return } // token refresh
+        currentUserID = id
+        authStatus = .signedIn
+        location.start()
+        await loadAll()
+    }
+
+    private func didSignOut() {
+        authStatus = .signedOut
+        currentUserID = ""
+        email = ""
+        profile = nil
+        restaurants = []
+        myReviews = []
+        loadState = .idle
         explorePath = []
         myReviewsPath = []
         selectedTab = .explore
         sidebarSelection = nil
         selectedDishID = nil
+        reviewTarget = nil
+        dishFormTarget = nil
     }
 
-    /// Adds a review, or replaces the user's existing one — a user has at
-    /// most one review per dish.
-    func saveReview(dishID: String, rating: Int, text: String) {
-        for r in restaurants.indices {
-            guard let d = restaurants[r].dishes.firstIndex(where: { $0.id == dishID }) else { continue }
-            // Mutating through the array indices changes the real stored
-            // value. (A `for dish in ...` loop would only change a copy,
-            // because structs are value types.)
-            var reviews = restaurants[r].dishes[d].reviews
-            if let existing = reviews.firstIndex(where: { $0.userID == currentUserID }) {
-                reviews[existing].rating = rating
-                reviews[existing].text = text
-                reviews[existing].date = .now
-            } else {
-                reviews.append(Review(id: UUID().uuidString, dishID: dishID, userID: currentUserID,
-                                      rating: rating, text: text, date: .now))
+    /// Returns true if the user is signed in, false if they must confirm
+    /// their email first. Throws on bad credentials / network errors.
+    func signUp(email: String, password: String, displayName: String) async throws -> Bool {
+        guard let backend else { return false }
+        return try await backend.auth.signUp(email: email, password: password, displayName: displayName)
+    }
+
+    func signIn(email: String, password: String) async throws {
+        try await backend?.auth.signIn(email: email, password: password)
+    }
+
+    func signOut() async {
+        do {
+            try await backend?.auth.signOut()
+        } catch {
+            // Even if the server call fails, forget the session locally.
+            didSignOut()
+        }
+    }
+
+    // MARK: - Loading
+
+    /// Loads everything the main screens need. `async let` starts all four
+    /// requests at once and then waits for them together.
+    func loadAll() async {
+        guard let backend, authStatus == .signedIn else { return }
+        if restaurants.isEmpty { loadState = .loading }
+        do {
+            async let restaurantRows = backend.restaurants.fetchAll()
+            async let dishRows = backend.dishes.fetchAll()
+            async let mine = backend.reviews.fetch(userID: currentUserID)
+            async let me = backend.profiles.fetch(id: currentUserID)
+
+            let (fetchedRestaurants, dishes, reviews, fetchedProfile) =
+                try await (restaurantRows, dishRows, mine, me)
+
+            // Keep any reviews already loaded for open dish screens.
+            let loadedReviews = Dictionary(
+                restaurants.flatMap(\.dishes).map { ($0.id, $0.reviews) },
+                uniquingKeysWith: { first, _ in first })
+            let dishesByRestaurant = Dictionary(grouping: dishes, by: \.restaurantID)
+
+            restaurants = fetchedRestaurants.map { restaurant in
+                var copy = restaurant
+                copy.dishes = (dishesByRestaurant[restaurant.id] ?? []).map { dish in
+                    var dish = dish
+                    dish.reviews = loadedReviews[dish.id] ?? []
+                    return dish
+                }
+                return copy
             }
-            restaurants[r].dishes[d].reviews = reviews
-            return
+            myReviews = reviews
+            profile = fetchedProfile
+            loadState = .loaded
+        } catch is CancellationError {
+            // The view went away mid-request; nothing to report.
+        } catch {
+            if restaurants.isEmpty {
+                loadState = .failed(friendlyMessage(for: error))
+            } else {
+                alertMessage = friendlyMessage(for: error)
+            }
         }
     }
 
-    func deleteReview(dishID: String) {
-        for r in restaurants.indices {
-            guard let d = restaurants[r].dishes.firstIndex(where: { $0.id == dishID }) else { continue }
-            restaurants[r].dishes[d].reviews.removeAll { $0.userID == currentUserID }
-            return
+    /// Fetches one dish's reviews (and its fresh average) from the server.
+    func loadReviews(forDish dishID: String) async {
+        guard let backend else { return }
+        loadingReviewsFor.insert(dishID)
+        defer { loadingReviewsFor.remove(dishID) }
+        do {
+            async let dishRow = backend.dishes.fetch(id: dishID)
+            async let reviews = backend.reviews.fetch(dishID: dishID)
+            var fresh = try await dishRow
+            fresh.reviews = try await reviews
+            replaceDish(fresh)
+        } catch is CancellationError {
+        } catch {
+            alertMessage = friendlyMessage(for: error)
         }
+    }
+
+    /// Puts an updated dish back into its restaurant (or adds it).
+    private func replaceDish(_ dish: Dish) {
+        guard let r = restaurants.firstIndex(where: { $0.id == dish.restaurantID }) else { return }
+        // Mutating through the array index changes the stored value.
+        // (A `for restaurant in ...` loop would only change a copy, because
+        // structs are value types.)
+        if let d = restaurants[r].dishes.firstIndex(where: { $0.id == dish.id }) {
+            restaurants[r].dishes[d] = dish
+        } else {
+            restaurants[r].dishes.append(dish)
+        }
+    }
+
+    private func removeDish(id: String) {
+        for r in restaurants.indices {
+            restaurants[r].dishes.removeAll { $0.id == id }
+        }
+        myReviews.removeAll { $0.dishID == id }
+    }
+
+    private func reloadMyReviews() async throws {
+        guard let backend else { return }
+        myReviews = try await backend.reviews.fetch(userID: currentUserID)
+    }
+
+    // MARK: - Dishes (create / update / delete)
+
+    /// Adds a dish and returns its id. Throws so the form can show the error.
+    @discardableResult
+    func addDish(restaurantID: String, name: String, details: String, price: Double?) async throws -> String {
+        guard let backend else { throw AppError.notConfigured }
+        let id = try await backend.dishes.create(
+            DishDraft(restaurantID: restaurantID, name: name, description: details, price: price))
+        replaceDish(try await backend.dishes.fetch(id: id))
+        return id
+    }
+
+    func updateDish(id: String, name: String, details: String, price: Double?) async throws {
+        guard let backend else { throw AppError.notConfigured }
+        try await backend.dishes.update(
+            id: id, with: DishDraft.Update(name: name, description: details, price: price))
+        var fresh = try await backend.dishes.fetch(id: id)
+        fresh.reviews = dish(id: id)?.reviews ?? []
+        replaceDish(fresh)
+    }
+
+    func deleteDish(id: String) async throws {
+        guard let backend else { throw AppError.notConfigured }
+        try await backend.dishes.delete(id: id)
+        removeDish(id: id)
+        // Leave any screen that was showing the deleted dish.
+        explorePath.removeAll { $0 == .dish(id) }
+        myReviewsPath.removeAll { $0 == .dish(id) }
+        if selectedDishID == id { selectedDishID = nil }
+    }
+
+    // MARK: - Reviews (create / update / delete)
+
+    /// Adds a review, or updates the user's existing one — a user has at
+    /// most one review per dish (a unique constraint in the database).
+    func saveReview(dishID: String, rating: Int, text: String) async throws {
+        guard let backend else { throw AppError.notConfigured }
+        if let existing = myReview(forDish: dishID) {
+            try await backend.reviews.update(id: existing.id, rating: rating, comment: text)
+        } else {
+            try await backend.reviews.create(ReviewDraft(dishID: dishID, rating: rating, comment: text))
+        }
+        // Re-read the dish from the dish_ratings view so the new average
+        // comes from Postgres, not from a number we computed ourselves.
+        try await reloadMyReviews()
+        await loadReviews(forDish: dishID)
+    }
+
+    func deleteReview(dishID: String) async throws {
+        guard let backend, let existing = myReview(forDish: dishID) else { return }
+        try await backend.reviews.delete(id: existing.id)
+        try await reloadMyReviews()
+        await loadReviews(forDish: dishID)
+    }
+
+    // MARK: - Profile (update / delete)
+
+    func updateDisplayName(_ name: String) async throws {
+        guard let backend else { throw AppError.notConfigured }
+        try await backend.profiles.updateDisplayName(id: currentUserID, to: name)
+        profile = try await backend.profiles.fetch(id: currentUserID)
+        // Reviewer names are nested in review rows; refresh mine.
+        try await reloadMyReviews()
+    }
+
+    /// Deletes the account on the server (Edge Function), then signs out.
+    func deleteAccount() async throws {
+        guard let backend else { throw AppError.notConfigured }
+        try await backend.profiles.deleteAccount()
+        // The user no longer exists, so the server sign-out may fail;
+        // signOut() clears the local session either way.
+        await signOut()
+        didSignOut()
     }
 }
 
-// MARK: - Screenshot seeding
+enum AppError: LocalizedError {
+    case notConfigured
+    var errorDescription: String? {
+        "The app isn't connected to Supabase. Add Secrets.plist (see README)."
+    }
+}
+
+// MARK: - Previews
 
 extension AppState {
-
-    /// Puts the app on a specific screen at launch, so every screen can be
-    /// captured with `xcrun simctl io booted screenshot`.
-    ///
-    /// Launch arguments of the form `-key value` show up in UserDefaults:
-    ///   xcrun simctl launch booted edu.is543.DishReview -screen dish
-    /// Screens: signin, signup, explore, filter, search, restaurant, dish,
-    ///          addreview, editreview, myreviews, profile
-    func applyLaunchArguments(_ defaults: UserDefaults = .standard) {
-        guard let screen = defaults.string(forKey: "screen") else { return }
-
-        // Records used by the screenshots: r1/d1 has no review by the
-        // current user (Add), r2/d6 already has one (Edit).
-        let restaurantID = defaults.string(forKey: "restaurant") ?? "r2"
-        let dishID = defaults.string(forKey: "dish") ?? "d6"
-
-        switch screen {
-        case "signin", "signup":
-            isSignedIn = false
-            startOnSignUp = (screen == "signup")
-        case "explore":
-            sidebarSelection = .restaurant("r1")
-        case "filter":
-            maxDistance = .five
-            sidebarSelection = .restaurant("r3")
-        case "search":
-            searchText = defaults.string(forKey: "query") ?? "ramen"
-            sidebarSelection = .restaurant("r2")
-        case "restaurant":
-            explorePath = [.restaurant(restaurantID)]
-            sidebarSelection = .restaurant(restaurantID)
-        case "dish":
-            explorePath = [.restaurant(restaurantID), .dish(dishID)]
-            sidebarSelection = .restaurant(restaurantID)
-            selectedDishID = dishID
-        case "addreview":
-            explorePath = [.restaurant("r1"), .dish("d1")]
-            sidebarSelection = .restaurant("r1")
-            selectedDishID = "d1"
-            reviewTarget = ReviewTarget(dishID: "d1")
-        case "editreview":
-            explorePath = [.restaurant(restaurantID), .dish(dishID)]
-            sidebarSelection = .restaurant(restaurantID)
-            selectedDishID = dishID
-            reviewTarget = ReviewTarget(dishID: dishID)
-        case "myreviews":
-            selectedTab = .myReviews
-            sidebarSelection = .myReviews
-            selectedDishID = myReviews.first?.dishID
-        case "profile":
-            selectedTab = .profile
-            sidebarSelection = .profile
-        default:
-            break
-        }
+    /// A signed-in instance filled with mock data, for `#Preview` blocks.
+    /// It has no backend, so nothing is sent anywhere.
+    static var preview: AppState {
+        let state = AppState(backend: nil)
+        state.authStatus = .signedIn
+        state.currentUserID = MockData.currentUserID
+        state.email = "alex@example.com"
+        state.profile = MockData.profile
+        state.restaurants = MockData.restaurants
+        state.myReviews = MockData.restaurants
+            .flatMap(\.dishes).flatMap(\.reviews)
+            .filter { $0.userID == MockData.currentUserID }
+        state.loadState = .loaded
+        return state
     }
-
-    /// A ready-made instance for `#Preview` blocks.
-    static var preview: AppState { AppState() }
 }
