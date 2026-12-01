@@ -153,6 +153,12 @@ final class AppState {
             .sorted { $0.distanceMiles < $1.distanceMiles }
     }
 
+    /// Miles to the closest restaurant, ignoring the distance filter. Used to
+    /// explain an empty list when you're far from the (Provo) sample data.
+    var nearestRestaurantMiles: Double? {
+        restaurants.map(withDistance).map(\.distanceMiles).min()
+    }
+
     private func withDistance(_ restaurant: Restaurant) -> Restaurant {
         var copy = restaurant
         copy.distanceMiles = location.miles(toLatitude: restaurant.latitude, longitude: restaurant.longitude)

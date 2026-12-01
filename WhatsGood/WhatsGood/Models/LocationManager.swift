@@ -31,15 +31,19 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
         manager.delegate = self
         // Sorting restaurants doesn't need GPS precision; this saves battery.
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+        // Only report a new location after moving ~100 m, so the list
+        // re-sorts as you move without updating constantly.
+        manager.distanceFilter = 100
     }
 
-    /// Asks for permission the first time, then requests one location fix.
+    /// Asks for permission the first time, then keeps the location current
+    /// while the app is open (updates stop when the app is in the background).
     func start() {
         switch manager.authorizationStatus {
         case .notDetermined:
             manager.requestWhenInUseAuthorization() // shows the system prompt
         case .authorizedWhenInUse, .authorizedAlways:
-            manager.requestLocation()
+            manager.startUpdatingLocation()
         default:
             break // denied/restricted: keep using BYU
         }
@@ -59,7 +63,10 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
         Task { @MainActor in
             self.authorization = status
             if status == .authorizedWhenInUse || status == .authorizedAlways {
-                self.manager.requestLocation()
+                self.manager.startUpdatingLocation()
+            } else {
+                self.manager.stopUpdatingLocation()
+                self.location = nil // fall back to BYU
             }
         }
     }

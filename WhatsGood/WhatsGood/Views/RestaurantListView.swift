@@ -35,7 +35,7 @@ struct RestaurantListView: View {
                 if appState.searchText.isEmpty {
                     ContentUnavailableView("No restaurants within \(appState.maxDistance.label)",
                                            systemImage: "location.slash",
-                                           description: Text("Try a larger distance."))
+                                           description: Text(emptyHint))
                 } else {
                     ContentUnavailableView.search(text: appState.searchText)
                 }
@@ -46,6 +46,19 @@ struct RestaurantListView: View {
         .navigationTitle("Explore")
         // `.searchable` adds the system search bar and binds it to our text.
         .searchable(text: $appState.searchText, prompt: "Restaurants, cuisines, dishes")
+    }
+}
+
+extension RestaurantListView {
+    /// "Try a larger distance", or — when even 25 mi is empty — how far away
+    /// the nearest restaurant is, since the sample data is all around Provo.
+    fileprivate var emptyHint: String {
+        guard let nearest = appState.nearestRestaurantMiles,
+              nearest > DistanceFilter.allCases.last!.rawValue else {
+            return "Try a larger distance."
+        }
+        let miles = nearest.formatted(.number.precision(.fractionLength(0)))
+        return "The nearest restaurant is \(miles) mi away. The sample restaurants are around Provo, UT."
     }
 }
 
