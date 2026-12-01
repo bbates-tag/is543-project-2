@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Sign In / Sign Up. There's no backend: tapping the button just flips
-/// `appState.isSignedIn`, and RootView swaps to the main app.
+/// Sign In / Sign Up with email and password (Supabase Auth).
+/// On success, Supabase Auth emits a `.signedIn` event; AppState hears it
+/// and RootView swaps to the main app — this view doesn't navigate itself.
 struct SignInView: View {
     @Environment(AppState.self) private var appState
 
@@ -13,9 +14,18 @@ struct SignInView: View {
     @State private var email = ""
     @State private var password = ""
 
-    /// Very light validation so the button only enables with real-looking input.
+    @State private var isWorking = false
+    @State private var errorMessage: String?
+    @State private var infoMessage: String?
+
+    private var trimmedEmail: String { email.trimmingCharacters(in: .whitespaces) }
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
+
+    /// Light validation so the button only enables with real-looking input.
     private var canSubmit: Bool {
-        email.contains("@") && password.count >= 6 && (!isSignUp || !name.isEmpty)
+        trimmedEmail.contains("@") && password.count >= 6
+            && (!isSignUp || (1...40).contains(trimmedName.count))
+            && !isWorking
     }
 
     var body: some View {
@@ -36,6 +46,7 @@ struct SignInView: View {
                     Text("Sign Up").tag(true)
                 }
                 .pickerStyle(.segmented)
+                .onChange(of: isSignUp) { errorMessage = nil; infoMessage = nil }
 
                 VStack(spacing: 12) {
                     if isSignUp {
@@ -52,48 +63,70 @@ struct SignInView: View {
                     SecureField("Password (6+ characters)", text: $password)
                         .textContentType(isSignUp ? .newPassword : .password)
                         .modifier(FieldStyle())
+                        .onSubmit { if canSubmit { Task { await submit() } } }
+                }
+
+                if let errorMessage {
+                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.red)
+                        .font(.callout)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if let infoMessage {
+                    Label(infoMessage, systemImage: "envelope.badge")
+                        .font(.callout)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 Button {
-                    appState.signIn(email: email, displayName: isSignUp ? name : nil)
+                    // A Button action is synchronous; `Task { }` starts an
+                    // async context so we can `await` the network call.
+                    Task { await submit() }
                 } label: {
-                    Text(isSignUp ? "Create Account" : "Sign In")
-                        .frame(maxWidth: .infinity)
+                    Group {
+                        if isWorking {
+                            ProgressView()
+                        } else {
+                            Text(isSignUp ? "Create Account" : "Sign In")
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .disabled(!canSubmit)
-
-                // Real "Sign in with Apple" needs a paid developer account
-                // and a backend, so it's a disabled placeholder for now.
-                Button {} label: {
-                    Label("Sign in with Apple — coming soon", systemImage: "apple.logo")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .disabled(true)
-
-                Text("Prototype: any email and 6+ character password works. Nothing is sent anywhere.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
             }
             .padding(24)
             .frame(maxWidth: 440) // keeps the form readable on a wide iPad
             .frame(maxWidth: .infinity)
         }
-        .onAppear {
-            isSignUp = appState.startOnSignUp
-            // Pre-fill for screenshots / quick demos.
-            if email.isEmpty { email = appState.currentUser?.email ?? "" }
-            if isSignUp, name.isEmpty { name = appState.currentUser?.displayName ?? "" }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    private func submit() async {
+        isWorking = true
+        errorMessage = nil
+        infoMessage = nil
+        defer { isWorking = false }
+        do {
+            if isSignUp {
+                let signedIn = try await appState.signUp(email: trimmedEmail, password: password,
+                                                         displayName: trimmedName)
+                if !signedIn {
+                    infoMessage = "Check your email to confirm your account, then sign in."
+                    isSignUp = false
+                }
+            } else {
+                try await appState.signIn(email: trimmedEmail, password: password)
+            }
+        } catch {
+            errorMessage = friendlyMessage(for: error)
         }
     }
 }
 
 /// A `ViewModifier` bundles several modifiers so we can reuse them with one line.
-private struct FieldStyle: ViewModifier {
+struct FieldStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(12)
@@ -102,5 +135,5 @@ private struct FieldStyle: ViewModifier {
 }
 
 #Preview {
-    SignInView().environment(AppState(isSignedIn: false))
+    SignInView().environment(AppState(backend: nil))
 }

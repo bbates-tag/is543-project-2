@@ -29,6 +29,7 @@ struct MyReviewsView: View {
                                        description: Text("Rate a dish and it will show up here."))
             }
         }
+        .refreshable { await appState.loadAll() }
         .navigationTitle("My Reviews")
     }
 
@@ -37,6 +38,15 @@ struct MyReviewsView: View {
         let restaurant = dish.flatMap { appState.restaurant(id: $0.restaurantID) }
         return ReviewRow(review: review, title: dish?.name ?? "Dish", subtitle: restaurant?.name)
             .swipeActions {
+                Button("Delete", systemImage: "trash", role: .destructive) {
+                    Task {
+                        do {
+                            try await appState.deleteReview(dishID: review.dishID)
+                        } catch {
+                            appState.alertMessage = friendlyMessage(for: error)
+                        }
+                    }
+                }
                 Button("Edit", systemImage: "pencil") {
                     appState.reviewTarget = ReviewTarget(dishID: review.dishID)
                 }

@@ -1,22 +1,35 @@
 import SwiftUI
 
 /// One dish: its per-dish star average, a rating breakdown, and every review.
+/// The dish's creator also gets Edit and Delete in the toolbar.
 struct DishDetailView: View {
     @Environment(AppState.self) private var appState
     let dishID: String
 
+    @State private var confirmDelete = false
+    @State private var isDeleting = false
+
     var body: some View {
         if let dish = appState.dish(id: dishID) {
             let myReview = appState.myReview(forDish: dish.id)
+            let isLoading = appState.loadingReviewsFor.contains(dish.id)
             List {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(dish.name).font(.title.bold())
                         if let restaurant = appState.restaurant(id: dish.restaurantID) {
-                            Text("\(restaurant.name) · \(dish.formattedPrice)")
+                            Text([restaurant.name, dish.formattedPrice]
+                                    .filter { !$0.isEmpty }.joined(separator: " · "))
                                 .foregroundStyle(.secondary)
                         }
-                        Text(dish.details)
+                        if !dish.details.isEmpty {
+                            Text(dish.details)
+                        }
+                        if appState.isMine(dish) {
+                            Label("You added this dish", systemImage: "person.crop.circle.badge.checkmark")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     .padding(.vertical, 4)
                 }
@@ -36,15 +49,59 @@ struct DishDetailView: View {
                 }
 
                 Section("Reviews (\(dish.reviewCount))") {
+                    if isLoading && dish.reviews.isEmpty {
+                        HStack { Spacer(); ProgressView(); Spacer() }
+                    } else if dish.reviews.isEmpty {
+                        Text("No reviews yet. Be the first!")
+                            .foregroundStyle(.secondary)
+                    }
                     ForEach(dish.reviews.sorted { $0.date > $1.date }) { review in
                         ReviewRow(review: review,
-                                  title: appState.user(id: review.userID)?.displayName ?? "Someone",
+                                  title: review.authorName,
                                   isMine: review.userID == appState.currentUserID)
                     }
                 }
             }
+            // Runs when the screen appears (and again if dishID changes, e.g.
+            // a new selection on iPad). Cancelled automatically on leave.
+            .task(id: dishID) { await appState.loadReviews(forDish: dishID) }
+            .refreshable { await appState.loadReviews(forDish: dishID) }
             .navigationTitle(dish.name)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // Only the dish creator sees these. The database enforces the
+                // same rule with row level security, so hiding them is just UI.
+                if appState.isMine(dish) {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu {
+                            Button("Edit Dish", systemImage: "pencil") {
+                                appState.dishFormTarget = .edit(dishID: dish.id)
+                            }
+                            Button("Delete Dish", systemImage: "trash", role: .destructive) {
+                                confirmDelete = true
+                            }
+                        } label: {
+                            if isDeleting { ProgressView() } else { Label("Dish options", systemImage: "ellipsis.circle") }
+                        }
+                        .disabled(isDeleting)
+                    }
+                }
+            }
+            .confirmationDialog("Delete \(dish.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                Button("Delete Dish", role: .destructive) {
+                    Task {
+                        isDeleting = true
+                        defer { isDeleting = false }
+                        do {
+                            try await appState.deleteDish(id: dish.id)
+                        } catch {
+                            appState.alertMessage = friendlyMessage(for: error)
+                        }
+                    }
+                }
+            } message: {
+                Text("Its \(dish.reviewCount) review(s) will be deleted too. This can't be undone.")
+            }
         } else {
             ContentUnavailableView("Pick a dish", systemImage: "fork.knife",
                                    description: Text("Choose a dish to see its reviews."))
@@ -59,16 +116,24 @@ private struct RatingSummary: View {
     var body: some View {
         HStack(alignment: .center, spacing: 20) {
             VStack(spacing: 4) {
-                Text(dish.averageRating, format: .number.precision(.fractionLength(1)))
-                    .font(.system(size: 48, weight: .bold, design: .rounded))
+                if dish.reviewCount == 0 {
+                    Text("–")
+                        .font(.system(size: 48, weight: .bold, design: .rounded))
+                } else {
+                    Text(dish.averageRating, format: .number.precision(.fractionLength(1)))
+                        .font(.system(size: 48, weight: .bold, design: .rounded))
+                        .contentTransition(.numericText(value: dish.averageRating))
+                        .animation(.default, value: dish.averageRating)
+                }
                 StarRatingView(rating: dish.averageRating, size: 16)
-                Text("\(dish.reviewCount) reviews")
+                Text("\(dish.reviewCount) review\(dish.reviewCount == 1 ? "" : "s")")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             VStack(spacing: 4) {
                 ForEach((1...5).reversed(), id: \.self) { stars in
                     let count = dish.reviews.filter { $0.rating == stars }.count
+                    let total = max(dish.reviews.count, 1)
                     HStack(spacing: 6) {
                         Text("\(stars)").font(.caption.monospacedDigit()).frame(width: 10)
                         // GeometryReader tells us the available width so the
@@ -77,8 +142,7 @@ private struct RatingSummary: View {
                             ZStack(alignment: .leading) {
                                 Capsule().fill(Color(.systemFill))
                                 Capsule().fill(.yellow)
-                                    .frame(width: dish.reviewCount == 0 ? 0 :
-                                            geo.size.width * CGFloat(count) / CGFloat(dish.reviewCount))
+                                    .frame(width: geo.size.width * CGFloat(count) / CGFloat(total))
                             }
                         }
                         .frame(height: 6)
@@ -94,7 +158,7 @@ private struct RatingSummary: View {
 
 #Preview {
     NavigationStack {
-        DishDetailView(dishID: "d6")
+        DishDetailView(dishID: "d1")
     }
     .environment(AppState.preview)
 }

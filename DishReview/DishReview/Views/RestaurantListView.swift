@@ -13,7 +13,10 @@ struct RestaurantListView: View {
             Section {
                 DistanceFilterPicker(selection: $appState.maxDistance)
             } footer: {
-                Text("\(results.count) of \(appState.restaurants.count) restaurants within \(appState.maxDistance.label)")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(results.count) of \(appState.restaurants.count) restaurants within \(appState.maxDistance.label)")
+                    LocationNote()
+                }
             }
 
             Section("Nearby") {
@@ -28,10 +31,18 @@ struct RestaurantListView: View {
             }
         }
         .overlay {
-            if results.isEmpty {
-                ContentUnavailableView.search(text: appState.searchText)
+            LoadStateOverlay(isEmpty: results.isEmpty) {
+                if appState.searchText.isEmpty {
+                    ContentUnavailableView("No restaurants within \(appState.maxDistance.label)",
+                                           systemImage: "location.slash",
+                                           description: Text("Try a larger distance."))
+                } else {
+                    ContentUnavailableView.search(text: appState.searchText)
+                }
             }
         }
+        // Pull down to reload everything from Supabase.
+        .refreshable { await appState.loadAll() }
         .navigationTitle("Explore")
         // `.searchable` adds the system search bar and binds it to our text.
         .searchable(text: $appState.searchText, prompt: "Restaurants, cuisines, dishes")
@@ -55,6 +66,48 @@ struct DistanceFilterPicker: View {
             .pickerStyle(.segmented)
         }
         .padding(.vertical, 4)
+    }
+}
+
+/// Says where distances are measured from.
+struct LocationNote: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        if appState.location.isDenied {
+            Text("Location is off, so distances are from BYU campus. You can turn it on in Settings.")
+        } else if appState.location.isUsingFallback {
+            Text("Distances are from BYU campus until your location is found.")
+        }
+    }
+}
+
+/// Covers a list with a spinner while the first load is running, an error
+/// with a Retry button if it failed, or the given empty view if there's
+/// simply nothing to show.
+struct LoadStateOverlay<Empty: View>: View {
+    @Environment(AppState.self) private var appState
+    let isEmpty: Bool
+    @ViewBuilder var empty: () -> Empty
+
+    var body: some View {
+        switch appState.loadState {
+        case .idle, .loading:
+            if appState.restaurants.isEmpty {
+                ProgressView("Loading restaurants…")
+            }
+        case .failed(let message):
+            ContentUnavailableView {
+                Label("Couldn't load restaurants", systemImage: "wifi.exclamationmark")
+            } description: {
+                Text(message)
+            } actions: {
+                Button("Try Again") { Task { await appState.loadAll() } }
+                    .buttonStyle(.borderedProminent)
+            }
+        case .loaded:
+            if isEmpty { empty() }
+        }
     }
 }
 

@@ -55,13 +55,15 @@ struct IPadSplitView: View {
             Section {
                 DistanceFilterPicker(selection: $appState.maxDistance)
                     .selectionDisabled()
+            } footer: {
+                LocationNote()
             }
             Section("Nearby · \(results.count) within \(appState.maxDistance.label)") {
                 ForEach(results) { restaurant in
                     RestaurantRow(restaurant: restaurant)
                         .tag(SidebarItem.restaurant(restaurant.id))
                 }
-                if results.isEmpty {
+                if results.isEmpty, appState.loadState == .loaded {
                     Text("No matches").foregroundStyle(.secondary).selectionDisabled()
                 }
             }
@@ -70,6 +72,11 @@ struct IPadSplitView: View {
                 Label("Profile", systemImage: "person.crop.circle").tag(SidebarItem.profile)
             }
         }
+        .overlay {
+            // Spinner / error + Retry; the "No matches" row covers empty.
+            LoadStateOverlay(isEmpty: false) { EmptyView() }
+        }
+        .refreshable { await appState.loadAll() }
         .navigationTitle("Explore")
         .searchable(text: $appState.searchText, placement: .sidebar, prompt: "Restaurants, dishes")
         .navigationSplitViewColumnWidth(min: 300, ideal: 340)
