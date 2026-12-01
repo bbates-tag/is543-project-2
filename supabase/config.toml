@@ -1,0 +1,11 @@
+# Minimal Supabase CLI config for DishReview.
+# `supabase link --project-ref <ref>` connects this folder to the hosted project.
+project_id = "dishreview"
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[functions.delete-account]
+# Supabase checks the JWT before the function runs; the function checks it again.
+verify_jwt = true
