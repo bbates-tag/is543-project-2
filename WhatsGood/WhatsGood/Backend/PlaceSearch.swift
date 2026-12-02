@@ -1,5 +1,15 @@
 import CoreLocation
 import MapKit
+import OSLog
+
+/// Shows up in Xcode's console (filter for "PlaceSearch").
+private let log = Logger(subsystem: "edu.is543.WhatsGood", category: "PlaceSearch")
+
+/// What a search found, and how many of its Apple Maps queries failed.
+struct PlaceSearchResult {
+    let restaurants: [Restaurant]
+    let failedQueries: Int
+}
 
 /// Finds real restaurants with Apple Maps (`MKLocalSearch`). No API key or
 /// account is needed: MapKit is built into iOS.
@@ -18,7 +28,7 @@ struct PlaceSearchService {
     /// general; with text ("ramen", "Cubby's") it searches for that.
     /// A couple of queries run in parallel and are merged, because one Apple
     /// Maps query returns a limited number of places.
-    func search(text: String?, near center: CLLocationCoordinate2D, radiusMiles: Double) async throws -> [Restaurant] {
+    func search(text: String?, near center: CLLocationCoordinate2D, radiusMiles: Double) async throws -> PlaceSearchResult {
         let queries: [String]
         if let text, !text.trimmingCharacters(in: .whitespaces).isEmpty {
             queries = [text]
@@ -48,7 +58,7 @@ struct PlaceSearchService {
                         // return popular places in a city 40 miles away.
                         request.regionPriority = .required
                     }
-                    return await Self.run(request)
+                    return await Self.run(request, label: query)
                 }
             }
             if browsing {
@@ -58,7 +68,7 @@ struct PlaceSearchService {
                     let radius = min(radiusMiles * 1609.344, MKLocalPointsOfInterestRequest.maxRadius)
                     let request = MKLocalPointsOfInterestRequest(center: center, radius: radius)
                     request.pointOfInterestFilter = filter
-                    return await Self.run(request)
+                    return await Self.run(request, label: "points of interest")
                 }
             }
             var all: [Result<[MKMapItem], Error>] = []
@@ -72,35 +82,44 @@ struct PlaceSearchService {
             throw error
         }
         let results = succeeded.flatMap { $0 }
+        let failed = outcomes.count - succeeded.count
 
         // The same place can come back from more than one query.
         var seen = Set<String>()
-        return results.compactMap(Self.restaurant(from:)).filter { seen.insert($0.id).inserted }
+        let unique = results.compactMap(Self.restaurant(from:)).filter { seen.insert($0.id).inserted }
+        log.info("Search near \(center.latitude), \(center.longitude) r=\(radiusMiles) mi: \(unique.count) places, \(failed) of \(outcomes.count) queries failed")
+        return PlaceSearchResult(restaurants: unique, failedQueries: failed)
     }
 
     /// Runs one search. "No results" is an empty list, not an error.
     /// Apple Maps limits how many searches an app may run per minute; if
     /// we're throttled, wait a moment and try once more.
-    private static func run(_ request: MKLocalSearch.Request) async -> Result<[MKMapItem], Error> {
-        await run { MKLocalSearch(request: request) }
+    private static func run(_ request: MKLocalSearch.Request, label: String) async -> Result<[MKMapItem], Error> {
+        await run(label: label) { MKLocalSearch(request: request) }
     }
 
-    private static func run(_ request: MKLocalPointsOfInterestRequest) async -> Result<[MKMapItem], Error> {
-        await run { MKLocalSearch(request: request) }
+    private static func run(_ request: MKLocalPointsOfInterestRequest, label: String) async -> Result<[MKMapItem], Error> {
+        await run(label: label) { MKLocalSearch(request: request) }
     }
 
-    private static func run(_ makeSearch: () -> MKLocalSearch) async -> Result<[MKMapItem], Error> {
+    private static func run(label: String, _ makeSearch: () -> MKLocalSearch) async -> Result<[MKMapItem], Error> {
         for attempt in 0..<2 {
             do {
-                return .success(try await makeSearch().start().mapItems)
+                let items = try await makeSearch().start().mapItems
+                log.info("'\(label)': \(items.count) results")
+                return .success(items)
             } catch let error as MKError where error.code == .placemarkNotFound {
+                log.info("'\(label)': no results")
                 return .success([])
             } catch let error as MKError where error.code == .loadingThrottled && attempt == 0 {
+                log.error("'\(label)': throttled by Apple Maps, retrying in 2 s")
                 try? await Task.sleep(for: .seconds(2))
             } catch {
+                log.error("'\(label)' failed: \(error.localizedDescription) (\(String(describing: error)))")
                 return .failure(error)
             }
         }
+        log.error("'\(label)': still throttled after retry")
         return .failure(MKError(.loadingThrottled))
     }
 

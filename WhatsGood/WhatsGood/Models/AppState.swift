@@ -97,6 +97,9 @@ final class AppState {
     /// Recent Apple Maps results, so switching the distance filter back and
     /// forth doesn't repeat searches. Cleared on pull-to-refresh.
     @ObservationIgnored private var placeCache: [PlaceQuery: [Restaurant]] = [:]
+    /// True when some (not all) Apple Maps queries in the last search failed,
+    /// so the list may be missing places.
+    var placesIncomplete = false
     var myReviews: [Review] = []
     var loadState: LoadState = .idle
     /// Which dishes' reviews are being fetched right now.
@@ -198,6 +201,8 @@ final class AppState {
         let longitude: Double
         let miles: Double
         let text: String
+        /// Part of the id so the search runs once the location is settled.
+        let locationReady: Bool
     }
 
     var placeQuery: PlaceQuery {
@@ -205,7 +210,8 @@ final class AppState {
         return PlaceQuery(latitude: here.latitude,
                           longitude: here.longitude,
                           miles: maxDistance.rawValue,
-                          text: searchText.trimmingCharacters(in: .whitespaces))
+                          text: searchText.trimmingCharacters(in: .whitespaces),
+                          locationReady: location.isReadyForSearch)
     }
 
     /// True while the search box has text that Apple Maps hasn't answered yet
@@ -221,11 +227,15 @@ final class AppState {
     func searchPlaces(force: Bool = false) async {
         guard let backend, authStatus == .signedIn else { return }
         let query = placeQuery
+        // Don't spend a search on the BYU fallback while the GPS fix is
+        // still coming; the task re-runs when `locationReady` flips.
+        guard query.locationReady else { return }
         if force { placeCache = [:] }
         if let cached = placeCache[query] {
             places = cached
             placesQuery = query.text
             placesState = .loaded
+            placesIncomplete = false
             return
         }
         if !query.text.isEmpty {
@@ -235,15 +245,17 @@ final class AppState {
         }
         if places.isEmpty || placesState.isFailure { placesState = .loading }
         do {
-            let found = try await backend.places.search(
+            let result = try await backend.places.search(
                 text: query.text.isEmpty ? nil : query.text,
                 near: CLLocationCoordinate2D(latitude: query.latitude, longitude: query.longitude),
                 radiusMiles: query.miles)
             try Task.checkCancellation()
-            places = found
+            places = result.restaurants
             placesQuery = query.text
             placesState = .loaded
-            placeCache[query] = found
+            placesIncomplete = result.failedQueries > 0
+            // Only remember complete results, so a retry can fill the gaps.
+            if !placesIncomplete { placeCache[query] = result.restaurants }
         } catch is CancellationError {
         } catch {
             placesState = .failed("Couldn't search Apple Maps. \(friendlyMessage(for: error))")
@@ -304,6 +316,7 @@ final class AppState {
         restaurants = []
         places = []
         placesState = .idle
+        placesIncomplete = false
         placesQuery = ""
         myReviews = []
         loadState = .idle

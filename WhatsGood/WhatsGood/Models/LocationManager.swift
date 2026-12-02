@@ -31,6 +31,12 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     private(set) var searchAnchor: CLLocation = LocationManager.byu
     private static let reSearchDistance: CLLocationDistance = 800
     var isUsingFallback: Bool { location == nil }
+
+    /// Whether it's worth searching yet: we have a real fix, or location is
+    /// denied (BYU it is), or we've waited 5 s without one. Prevents a wasted
+    /// search around BYU while the first GPS fix is still on its way.
+    var isReadyForSearch: Bool { location != nil || isDenied || waitedTooLong }
+    private var waitedTooLong = false
     var isDenied: Bool { authorization == .denied || authorization == .restricted }
 
     override init() {
@@ -47,6 +53,10 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     /// Asks for permission the first time, then keeps the location current
     /// while the app is open (updates stop when the app is in the background).
     func start() {
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            waitedTooLong = true
+        }
         switch manager.authorizationStatus {
         case .notDetermined:
             manager.requestWhenInUseAuthorization() // shows the system prompt

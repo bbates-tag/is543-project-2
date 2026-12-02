@@ -95,6 +95,10 @@ struct LocationNote: View {
             Label("Couldn't reach Apple Maps, so only restaurants with dishes are shown. Pull down to try again.",
                   systemImage: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
+        } else if appState.placesIncomplete {
+            Label("Some Apple Maps searches failed, so places may be missing. Pull down to try again.",
+                  systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
         }
         if appState.location.isDenied {
             Text("Location is off, so distances are from BYU campus. You can turn it on in Settings.")
