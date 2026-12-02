@@ -33,12 +33,15 @@ struct PlaceSearchService {
         if let text, !text.trimmingCharacters(in: .whitespaces).isEmpty {
             queries = [text]
         } else {
-            queries = ["restaurants", "food", "coffee"]
+            queries = ["restaurants", "fast food", "coffee"]
         }
         let meters = max(radiusMiles, 1) * 1609.344 * 2 // region is width/height, not radius
 
         let region = MKCoordinateRegion(center: center, latitudinalMeters: meters, longitudinalMeters: meters)
-        let filter = MKPointOfInterestFilter(including: Self.categories)
+        // Note: no `pointOfInterestFilter` on the requests. On current iOS,
+        // combining it with a text query makes Apple Maps return "nothing
+        // found", and it cuts the points-of-interest search from ~50 places
+        // to ~2. We filter by category ourselves below instead.
         let browsing = queries.count > 1
 
         // `withTaskGroup` runs one child task per query at the same time and
@@ -50,7 +53,6 @@ struct PlaceSearchService {
                     let request = MKLocalSearch.Request()
                     request.naturalLanguageQuery = query
                     request.resultTypes = .pointOfInterest
-                    request.pointOfInterestFilter = filter
                     request.region = region
                     if #available(iOS 18.0, *) {
                         // Only return places inside the region. Without this,
@@ -67,7 +69,6 @@ struct PlaceSearchService {
                 group.addTask {
                     let radius = min(radiusMiles * 1609.344, MKLocalPointsOfInterestRequest.maxRadius)
                     let request = MKLocalPointsOfInterestRequest(center: center, radius: radius)
-                    request.pointOfInterestFilter = filter
                     return await Self.run(request, label: "points of interest")
                 }
             }
@@ -81,7 +82,10 @@ struct PlaceSearchService {
         if succeeded.isEmpty, case .failure(let error)? = outcomes.first {
             throw error
         }
-        let results = succeeded.flatMap { $0 }
+        // Keep only places to eat (drops grocery stores, gas stations, ...).
+        let results = succeeded.flatMap { $0 }.filter { item in
+            item.pointOfInterestCategory.map(Self.categories.contains) ?? false
+        }
         let failed = outcomes.count - succeeded.count
 
         // The same place can come back from more than one query.
