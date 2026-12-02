@@ -8,6 +8,8 @@ struct DishDetailView: View {
 
     @State private var confirmDelete = false
     @State private var isDeleting = false
+    /// Shown after a report goes through.
+    @State private var reportThanks = false
 
     var body: some View {
         if let dish = appState.dish(id: dishID) {
@@ -30,12 +32,26 @@ struct DishDetailView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
+                        if !dish.confirmed {
+                            HStack(spacing: 6) {
+                                UnconfirmedBadge()
+                                Text("Nobody but its creator has reviewed this dish yet.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     }
                     .padding(.vertical, 4)
                 }
 
-                Section("Average rating") {
+                Section {
                     RatingSummary(dish: dish)
+                } header: {
+                    Text("Average rating")
+                } footer: {
+                    if !dish.isRanked {
+                        Text("Dishes get a rank once they have \(Dish.reviewsToRank) reviews.")
+                    }
                 }
 
                 Section {
@@ -56,9 +72,16 @@ struct DishDetailView: View {
                             .foregroundStyle(.secondary)
                     }
                     ForEach(dish.reviews.sorted { $0.date > $1.date }) { review in
-                        ReviewRow(review: review,
-                                  title: review.authorName,
-                                  isMine: review.userID == appState.currentUserID)
+                        let isMine = review.userID == appState.currentUserID
+                        ReviewRow(review: review, title: review.authorName, isMine: isMine)
+                            // Long-press someone else's review to report it.
+                            .contextMenu {
+                                if !isMine {
+                                    reportMenu("Report Review") { reason in
+                                        try await appState.reportReview(id: review.id, dishID: dish.id, reason: reason)
+                                    }
+                                }
+                            }
                     }
                 }
             }
@@ -71,6 +94,17 @@ struct DishDetailView: View {
             .toolbar {
                 // Only the dish creator sees these. The database enforces the
                 // same rule with row level security, so hiding them is just UI.
+                if !appState.isMine(dish) {
+                    ToolbarItem(placement: .primaryAction) {
+                        Menu {
+                            reportMenu("Report Dish") { reason in
+                                try await appState.reportDish(id: dish.id, reason: reason)
+                            }
+                        } label: {
+                            Label("Dish options", systemImage: "ellipsis.circle")
+                        }
+                    }
+                }
                 if appState.isMine(dish) {
                     ToolbarItem(placement: .primaryAction) {
                         Menu {
@@ -86,6 +120,11 @@ struct DishDetailView: View {
                         .disabled(isDeleting)
                     }
                 }
+            }
+            .alert("Thanks for reporting", isPresented: $reportThanks) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Content reported by 3 people is hidden automatically.")
             }
             .confirmationDialog("Delete \(dish.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
                 Button("Delete Dish", role: .destructive) {
@@ -105,6 +144,29 @@ struct DishDetailView: View {
         } else {
             ContentUnavailableView("Pick a dish", systemImage: "fork.knife",
                                    description: Text("Choose a dish to see its reviews."))
+        }
+    }
+}
+
+extension DishDetailView {
+    /// A submenu listing the report reasons; picking one sends the report.
+    fileprivate func reportMenu(_ title: String,
+                                send: @escaping (ReportReason) async throws -> Void) -> some View {
+        Menu {
+            ForEach(ReportReason.allCases) { reason in
+                Button(reason.label) {
+                    Task {
+                        do {
+                            try await send(reason)
+                            reportThanks = true
+                        } catch {
+                            appState.alertMessage = friendlyMessage(for: error)
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label(title, systemImage: "flag")
         }
     }
 }

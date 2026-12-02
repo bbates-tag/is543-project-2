@@ -125,6 +125,28 @@ struct DishService {
             .eq("id", value: id)
             .execute()
     }
+
+    /// Dishes at this restaurant with a similar name ("Birria Taco" vs
+    /// "birria tacos"), via the `similar_dishes` database function.
+    func similar(restaurantID: String, name: String) async throws -> [SimilarDish] {
+        try await client
+            .rpc("similar_dishes", params: ["p_restaurant_id": restaurantID, "p_name": name])
+            .execute()
+            .value
+    }
+}
+
+// MARK: - Reports
+
+struct ReportService {
+    let client: SupabaseClient
+
+    func report(_ draft: ReportDraft) async throws {
+        try await client
+            .from("reports")
+            .insert(draft)
+            .execute()
+    }
 }
 
 // MARK: - Reviews
