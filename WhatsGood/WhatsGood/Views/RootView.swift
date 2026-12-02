@@ -35,7 +35,7 @@ struct RootView: View {
                         if horizontalSizeClass == .compact {
                             PhoneTabView()
                         } else {
-                            IPadSplitView()
+                            IPadTabView()
                         }
                     }
                     // Search Apple Maps for nearby restaurants. `id:` re-runs
