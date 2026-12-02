@@ -16,13 +16,13 @@
 3. Say: "That's Supabase Auth. A database trigger just created my profile row. The session is saved in the keychain, so if I relaunch, I stay signed in."
 
 ### 3. Find a nearby restaurant (30 s)
-1. On **Explore**, point out the list is **sorted by distance** from where I am.
+1. On **Explore**, point out these are **real restaurants from Apple Maps**, **sorted by distance** from where I am.
 2. Tap the **1 mi / 5 mi** filter to show it shrink, then back to **25 mi**.
-3. Search "ramen" (or a cuisine), then clear it.
+3. Search "ramen": Apple Maps finds ramen places even if "ramen" isn't in the name. Clear it.
 4. Tap a nearby restaurant.
 
 ### 4. Add a dish (30 s)
-1. Tap **+** (Add Dish). Enter a name, short description, and price. Tap **Save**.
+1. Tap **+** (Add Dish). Enter a name, short description, and price. Tap **Save**. Say: "This restaurant wasn't in my database until now. Adding its first dish saved it, keyed by its Apple Maps place ID."
 2. It opens the new dish with "No reviews yet". Say: "Any signed-in user can add a dish. Only I can edit or delete it." Tap **⋯** to show Edit/Delete exist on my dish.
 
 ### 5. Review it (30 s)
@@ -33,7 +33,7 @@
 1. Tap **Edit Your Review**, change to **5 stars**, **Save**. The average animates to **5.0**.
 2. Go to the **My Reviews** tab: the review is listed. Swipe left → **Delete**.
 3. Go back to the dish: average is back to "–" / 0 reviews.
-4. (Optional) Open a sample dish someone else added and show there's no ⋯ menu — I can't edit it, and row level security would reject it even if the app tried.
+4. (Optional) Open a dish another account added and show there's no ⋯ menu — I can't edit it, and row level security would reject it even if the app tried. (Prepare one beforehand with a second account.)
 
 ### 7. Update or delete the account (40 s)
 1. **Profile** tab → **Edit Display Name** → change it → **Save**. The new name shows at the top.

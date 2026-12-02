@@ -31,7 +31,7 @@ enum MockData {
     private static func restaurant(_ id: String, _ name: String, _ cuisine: String, _ address: String,
                                    _ lat: Double, _ lon: Double, _ price: Int,
                                    _ dishes: [(String) -> Dish]) -> Restaurant {
-        Restaurant(id: id, name: name, address: address, cuisine: cuisine, priceLevel: price,
+        Restaurant(id: "place-\(id)", dbID: id, name: name, address: address, cuisine: cuisine, priceLevel: price,
                    latitude: lat, longitude: lon, dishes: dishes.map { $0(id) })
     }
 

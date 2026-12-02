@@ -14,7 +14,7 @@ struct RestaurantListView: View {
                 DistanceFilterPicker(selection: $appState.maxDistance)
             } footer: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("\(results.count) of \(appState.restaurants.count) restaurants within \(appState.maxDistance.label)")
+                    Text("\(results.count) places within \(appState.maxDistance.label) · from Apple Maps")
                     LocationNote()
                 }
             }
@@ -41,8 +41,11 @@ struct RestaurantListView: View {
                 }
             }
         }
-        // Pull down to reload everything from Supabase.
-        .refreshable { await appState.loadAll() }
+        // Pull down to reload dishes from Supabase and re-search Apple Maps.
+        .refreshable {
+            await appState.loadAll()
+            await appState.searchPlaces()
+        }
         .navigationTitle("Explore")
         // `.searchable` adds the system search bar and binds it to our text.
         .searchable(text: $appState.searchText, prompt: "Restaurants, cuisines, dishes")
@@ -50,15 +53,15 @@ struct RestaurantListView: View {
 }
 
 extension RestaurantListView {
-    /// "Try a larger distance", or — when even 25 mi is empty — how far away
-    /// the nearest restaurant is, since the sample data is all around Provo.
+    /// "Try a larger distance", or how far away the nearest one Apple Maps
+    /// found is when even the largest distance is empty.
     fileprivate var emptyHint: String {
         guard let nearest = appState.nearestRestaurantMiles,
               nearest > DistanceFilter.allCases.last!.rawValue else {
             return "Try a larger distance."
         }
         let miles = nearest.formatted(.number.precision(.fractionLength(0)))
-        return "The nearest restaurant is \(miles) mi away. The sample restaurants are around Provo, UT."
+        return "The nearest restaurant found is \(miles) mi away."
     }
 }
 
@@ -103,23 +106,34 @@ struct LoadStateOverlay<Empty: View>: View {
     let isEmpty: Bool
     @ViewBuilder var empty: () -> Empty
 
+    /// Two things load: our data from Supabase (`loadState`) and nearby
+    /// places from Apple Maps (`placesState`).
     var body: some View {
-        switch appState.loadState {
-        case .idle, .loading:
-            if appState.restaurants.isEmpty {
-                ProgressView("Loading restaurants…")
-            }
-        case .failed(let message):
-            ContentUnavailableView {
-                Label("Couldn't load restaurants", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text(message)
-            } actions: {
-                Button("Try Again") { Task { await appState.loadAll() } }
-                    .buttonStyle(.borderedProminent)
-            }
-        case .loaded:
-            if isEmpty { empty() }
+        if case .failed(let message) = appState.loadState {
+            failure("Couldn't load dishes and reviews", message) { await appState.loadAll() }
+        } else if isEmpty, isBusy(appState.loadState) || isBusy(appState.placesState)
+                    || appState.isSearchPending {
+            ProgressView("Finding restaurants…")
+        } else if isEmpty, case .failed(let message) = appState.placesState {
+            failure("Couldn't find restaurants", message) { await appState.searchPlaces() }
+        } else if isEmpty {
+            empty()
+        }
+    }
+
+    private func isBusy(_ state: LoadState) -> Bool {
+        state == .idle || state == .loading
+    }
+
+    private func failure(_ title: String, _ message: String,
+                         retry: @escaping () async -> Void) -> some View {
+        ContentUnavailableView {
+            Label(title, systemImage: "wifi.exclamationmark")
+        } description: {
+            Text(message)
+        } actions: {
+            Button("Try Again") { Task { await retry() } }
+                .buttonStyle(.borderedProminent)
         }
     }
 }

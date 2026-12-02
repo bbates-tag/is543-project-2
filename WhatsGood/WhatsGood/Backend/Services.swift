@@ -35,16 +35,38 @@ struct AuthService {
     }
 }
 
-// MARK: - Restaurants (read-only)
+// MARK: - Restaurants
+//
+// Only places someone has added a dish to are stored. The rest come live
+// from Apple Maps (PlaceSearchService).
 
 struct RestaurantService {
     let client: SupabaseClient
 
+    /// Every saved restaurant (each one has, or had, at least one dish).
     func fetchAll() async throws -> [Restaurant] {
         try await client
             .from("restaurants")
             .select()
             .order("name")
+            .execute()
+            .value
+    }
+
+    /// Saves an Apple Maps place and returns the stored row. If someone else
+    /// saved the same place first, the unique `apple_place_id` makes the
+    /// insert a no-op ("ignore duplicates") and we just read their row.
+    func save(_ restaurant: Restaurant) async throws -> Restaurant {
+        try await client
+            .from("restaurants")
+            .upsert(RestaurantDraft(restaurant), onConflict: "apple_place_id",
+                    returning: .minimal, ignoreDuplicates: true)
+            .execute()
+        return try await client
+            .from("restaurants")
+            .select()
+            .eq("apple_place_id", value: restaurant.id)
+            .single()
             .execute()
             .value
     }

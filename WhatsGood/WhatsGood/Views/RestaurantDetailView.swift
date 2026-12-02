@@ -88,7 +88,7 @@ private struct RestaurantHeader: View {
                         .background(Color.accentColor.gradient, in: .rect(cornerRadius: 14))
                     VStack(alignment: .leading, spacing: 4) {
                         Text(restaurant.name).font(.title2.bold())
-                        Text("\(restaurant.cuisine) · \(restaurant.priceText)")
+                        Text(restaurant.subtitle)
                             .foregroundStyle(.secondary)
                     }
                 }

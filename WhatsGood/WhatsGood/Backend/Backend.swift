@@ -38,6 +38,7 @@ struct Backend {
     let dishes: DishService
     let reviews: ReviewService
     let profiles: ProfileService
+    let places = PlaceSearchService()
 
     init(client: SupabaseClient) {
         self.client = client

@@ -93,13 +93,22 @@ struct Dish: Decodable, Identifiable, Hashable {
     }
 }
 
+/// A real place from Apple Maps. It may or may not be saved in our
+/// `restaurants` table yet: a row is created the first time someone adds a
+/// dish there (see `AppState.addDish`).
 struct Restaurant: Decodable, Identifiable, Hashable {
+    /// The Apple Maps place identifier (`apple_place_id` in the database).
+    /// Stable across launches, so it works as the app-wide id.
     let id: String
+    /// Our database's uuid for this place, or `nil` if nobody has added a
+    /// dish here yet. Dishes point at this (`dishes.restaurant_id`).
+    var dbID: String?
     var name: String
     var address: String
+    /// A label like "Restaurant" or "Café" (Apple Maps has no cuisine field).
     var cuisine: String
-    /// 1...4, shown as "$".."$$$$".
-    var priceLevel: Int
+    /// 1...4, shown as "$".."$$$$". Apple Maps doesn't provide it, so usually nil.
+    var priceLevel: Int?
     var latitude: Double
     var longitude: Double
 
@@ -110,11 +119,18 @@ struct Restaurant: Decodable, Identifiable, Hashable {
     var dishes: [Dish] = []
 
     enum CodingKeys: String, CodingKey {
-        case id, name, address, cuisine, latitude, longitude
+        case name, address, cuisine, latitude, longitude
+        case id = "apple_place_id"
+        case dbID = "id"
         case priceLevel = "price_level"
     }
 
-    var priceText: String { String(repeating: "$", count: priceLevel) }
+    var priceText: String { priceLevel.map { String(repeating: "$", count: $0) } ?? "" }
+
+    /// "Café · $$", or just "Café" when there's no price level.
+    var subtitle: String {
+        [cuisine, priceText].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 
     var distanceText: String {
         distanceMiles.formatted(.number.precision(.fractionLength(1))) + " mi"
@@ -129,8 +145,9 @@ struct Restaurant: Decodable, Identifiable, Hashable {
             "takeoutbag.and.cup.and.straw.fill"
         case let c where c.contains("sushi") || c.contains("seafood"): "fish.fill"
         case let c where c.contains("café") || c.contains("cafe") || c.contains("breakfast")
-                      || c.contains("brunch"): "cup.and.saucer.fill"
-        case let c where c.contains("dessert"): "birthday.cake.fill"
+                      || c.contains("brunch") || c.contains("coffee"): "cup.and.saucer.fill"
+        case let c where c.contains("dessert") || c.contains("bakery"): "birthday.cake.fill"
+        case let c where c.contains("brewery") || c.contains("winery"): "wineglass.fill"
         case let c where c.contains("indian") || c.contains("mediterranean")
                       || c.contains("middle eastern"): "leaf.fill"
         default: "fork.knife"
@@ -158,6 +175,30 @@ struct Restaurant: Decodable, Identifiable, Hashable {
 //
 // `Encodable` structs sent with insert/update. Only the columns the app is
 // allowed to write (see the column grants in the migration) are included.
+
+/// Saves an Apple Maps place as a restaurant row (first dish added there).
+struct RestaurantDraft: Encodable {
+    let applePlaceID: String
+    let name: String
+    let address: String
+    let cuisine: String
+    let latitude: Double
+    let longitude: Double
+
+    init(_ restaurant: Restaurant) {
+        applePlaceID = restaurant.id
+        name = restaurant.name
+        address = restaurant.address
+        cuisine = restaurant.cuisine
+        latitude = restaurant.latitude
+        longitude = restaurant.longitude
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name, address, cuisine, latitude, longitude
+        case applePlaceID = "apple_place_id"
+    }
+}
 
 /// A new dish. `created_by` is not sent: the database fills it in.
 struct DishDraft: Encodable {

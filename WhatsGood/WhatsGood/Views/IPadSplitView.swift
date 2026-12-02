@@ -63,7 +63,7 @@ struct IPadSplitView: View {
                     RestaurantRow(restaurant: restaurant)
                         .tag(SidebarItem.restaurant(restaurant.id))
                 }
-                if results.isEmpty, appState.loadState == .loaded {
+                if results.isEmpty, appState.loadState == .loaded, appState.placesState == .loaded {
                     Text("No matches").foregroundStyle(.secondary).selectionDisabled()
                 }
             }
@@ -74,9 +74,12 @@ struct IPadSplitView: View {
         }
         .overlay {
             // Spinner / error + Retry; the "No matches" row covers empty.
-            LoadStateOverlay(isEmpty: false) { EmptyView() }
+            LoadStateOverlay(isEmpty: results.isEmpty) { EmptyView() }
         }
-        .refreshable { await appState.loadAll() }
+        .refreshable {
+            await appState.loadAll()
+            await appState.searchPlaces()
+        }
         .navigationTitle("Explore")
         .searchable(text: $appState.searchText, placement: .sidebar, prompt: "Restaurants, dishes")
         .navigationSplitViewColumnWidth(min: 300, ideal: 340)
