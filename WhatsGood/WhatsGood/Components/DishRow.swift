@@ -13,13 +13,27 @@ struct DishRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             if let rank {
-                Text("#\(rank)")
-                    .font(.headline.monospacedDigit())
-                    .foregroundStyle(rank == 1 ? .orange : .secondary)
-                    .frame(width: 32, alignment: .leading)
+                Group {
+                    if dish.isRanked {
+                        Text("#\(rank)")
+                            .font(.headline.monospacedDigit())
+                            .foregroundStyle(rank == 1 ? .orange : .secondary)
+                    } else {
+                        // Not enough reviews to rank fairly yet.
+                        Text("New")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 36, alignment: .leading)
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text(dish.name).font(.headline)
+                HStack(spacing: 6) {
+                    Text(dish.name).font(.headline)
+                    if !dish.confirmed {
+                        UnconfirmedBadge()
+                    }
+                }
                 if !dish.details.isEmpty {
                     Text(dish.details)
                         .font(.subheadline)
@@ -46,6 +60,18 @@ struct DishRow: View {
                 .font(.subheadline.weight(.medium))
         }
         .padding(.vertical, 4)
+    }
+}
+
+/// Gray "Unconfirmed" tag: nobody but the creator has reviewed the dish yet.
+struct UnconfirmedBadge: View {
+    var body: some View {
+        Text("Unconfirmed")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(Color(.systemFill), in: .capsule)
+            .accessibilityLabel("Unconfirmed: not yet reviewed by anyone but its creator")
     }
 }
 

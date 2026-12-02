@@ -38,6 +38,7 @@ struct Backend {
     let dishes: DishService
     let reviews: ReviewService
     let profiles: ProfileService
+    let reports: ReportService
     let places = PlaceSearchService()
 
     init(client: SupabaseClient) {
@@ -47,6 +48,7 @@ struct Backend {
         dishes = DishService(client: client)
         reviews = ReviewService(client: client)
         profiles = ProfileService(client: client)
+        reports = ReportService(client: client)
     }
 
     /// The shared instance, or `nil` if `Secrets.plist` is missing or still
@@ -61,7 +63,13 @@ struct Backend {
 func friendlyMessage(for error: Error) -> String {
     if let error = error as? PostgrestError {
         switch error.code {
+        case "P0001" where error.message.hasPrefix("rate_limit: "):
+            // Raised by the daily-limit trigger; the rest is user-facing.
+            return String(error.message.dropFirst("rate_limit: ".count))
         case "23505": // unique_violation
+            if error.message.contains("reports_one_per") {
+                return "You've already reported this. Thanks!"
+            }
             if error.message.contains("dishes_restaurant_name_key") {
                 return "That restaurant already has a dish with this name. Review the existing one instead."
             }

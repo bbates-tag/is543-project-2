@@ -48,6 +48,20 @@ The app hides edit/delete controls on content you don't own, but the real rule i
 
 The app calls the `delete-account` Edge Function with the user's session token. The function verifies the token with Supabase Auth, then deletes that user with the service role key (which only exists on the server). Foreign keys clean up the rest.
 
+## Safeguards against trolls and fake content
+
+| Safeguard | How it works | Enforced by |
+|---|---|---|
+| Daily limits | At most 10 new dishes and 30 new reviews per user per 24 hours | Database trigger (a modified app can't skip it) |
+| Proof of presence | You must be within 0.5 mi of a restaurant to add a dish there | App only (the server can't verify GPS) |
+| Reports | Report a dish or review (spam, offensive, fake, other). 3+ reports hide it from everyone but its author; reviews of a hidden dish are hidden too | `reports` table + row level security |
+| Unconfirmed dishes | A dish shows "Unconfirmed" until someone other than its creator reviews it | `dish_ratings.confirmed` |
+| Duplicate check | Adding "birria taco" when "Birria Tacos" exists asks "Did you mean…?" | `similar_dishes()` with Postgres trigram similarity |
+| Weighted ranking | Dishes are ranked by a Bayesian average (3 virtual reviews at the overall mean), so one 5-star review can't top a list | `dish_ratings.weighted_rating` |
+| Minimum reviews to rank | Dishes with fewer than 3 reviews show "New" instead of a rank number | App |
+
+Known limits: someone with 3 accounts can hide content (no admin review yet), and the daily limit can be reset by deleting and re-adding. Email confirmation and Sign in with Apple would make extra accounts harder to create.
+
 ## Hosting choice
 
 **Supabase**, hosted on the public internet at https://shwdsqwtpsegqekmdnwp.supabase.co.

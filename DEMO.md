@@ -35,6 +35,12 @@
 3. Go back to the dish: average is back to "–" / 0 reviews.
 4. (Optional) Open a dish another account added and show there's no ⋯ menu — I can't edit it, and row level security would reject it even if the app tried. (Prepare one beforehand with a second account.)
 
+### 6b. Anti-troll safeguards (optional, 40 s)
+- Point out the dish you added is **Unconfirmed** and shows **New** instead of a rank: one person can't make a dish look legit or put it on top.
+- Try adding the same dish again with a slightly different name ("birria taco" vs "Birria Tacos") → **Did you mean…?**
+- On someone else's dish, tap **⋯ → Report Dish**. Say: "Three reports hide it automatically; the rule lives in the database."
+- Mention: you have to be within half a mile to add a dish, and accounts are capped at 10 dishes and 30 reviews a day by a database trigger.
+
 ### 7. Update or delete the account (40 s)
 1. **Profile** tab → **Edit Display Name** → change it → **Save**. The new name shows at the top.
 2. Tap **Delete Account** → confirm. You land on the sign-in screen.

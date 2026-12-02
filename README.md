@@ -86,6 +86,7 @@ xcodebuild -project WhatsGood/WhatsGood.xcodeproj -scheme WhatsGood -destination
 - Email/password sign up, sign in, sign out; the session is restored on launch.
 - Real restaurants from Apple Maps (MapKit `MKLocalSearch`, no API key needed), sorted by distance from you (CoreLocation), with a 1/5/10/25 mi filter and search by name or food ("ramen"). If location is denied, the search centers on BYU campus.
 - A restaurant is saved to the database the first time someone adds a dish there, keyed by its Apple Maps place ID.
+- Anti-troll safeguards: daily limits, must be at the restaurant to add a dish, report-and-hide, "Unconfirmed" dishes, "Did you mean…?" duplicate check, and ranking by a weighted average with a 3-review minimum. See [SPEC.md](SPEC.md#safeguards-against-trolls-and-fake-content).
 - Dishes per restaurant, best average rating first. Add a dish; edit or delete dishes you created.
 - One review per dish: 1–5 stars and optional text. Edit or delete your own review; the dish's average and count are recomputed by Postgres (`dish_ratings` view).
 - Profile: change your display name, see your reviews, delete your account (Edge Function).

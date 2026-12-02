@@ -71,12 +71,22 @@ struct Dish: Decodable, Identifiable, Hashable {
     /// Computed by Postgres. `nil` when there are no reviews yet.
     var avgRating: Double?
     var reviewCount: Int
+    /// Bayesian average from Postgres: the dish's ratings blended with 3
+    /// "virtual" reviews at the overall average, so one review can't put a
+    /// dish on top. Used for ranking; the plain average is what's shown.
+    var weightedRating: Double? = nil
+    /// True once someone other than the creator has reviewed it.
+    var confirmed: Bool = true
     var createdAt: Date
 
     /// Loaded separately when the dish screen opens.
     var reviews: [Review] = []
 
     var averageRating: Double { avgRating ?? 0 }
+
+    /// Dishes need this many reviews before they get a rank number.
+    static let reviewsToRank = 3
+    var isRanked: Bool { reviewCount >= Self.reviewsToRank }
 
     var formattedPrice: String {
         price?.formatted(.currency(code: "USD")) ?? ""
@@ -89,6 +99,8 @@ struct Dish: Decodable, Identifiable, Hashable {
         case details = "description"
         case avgRating = "avg_rating"
         case reviewCount = "review_count"
+        case weightedRating = "weighted_rating"
+        case confirmed
         case createdAt = "created_at"
     }
 }
@@ -154,21 +166,24 @@ struct Restaurant: Decodable, Identifiable, Hashable {
         }
     }
 
-    /// Dishes ordered best-first; dishes with no reviews go last.
+    /// Ranked dishes (3+ reviews) first, best weighted rating on top; then
+    /// newer dishes, most-reviewed first.
     var dishesByRating: [Dish] {
-        dishes.sorted {
-            if $0.averageRating != $1.averageRating {
-                return $0.averageRating > $1.averageRating
+        dishes.sorted { a, b in
+            if a.isRanked != b.isRanked { return a.isRanked }
+            if a.isRanked {
+                let wa = a.weightedRating ?? a.averageRating, wb = b.weightedRating ?? b.averageRating
+                if wa != wb { return wa > wb }
+            } else if a.reviewCount != b.reviewCount {
+                return a.reviewCount > b.reviewCount
             }
-            if $0.reviewCount != $1.reviewCount {
-                return $0.reviewCount > $1.reviewCount
-            }
-            return $0.name < $1.name
+            if a.averageRating != b.averageRating { return a.averageRating > b.averageRating }
+            return a.name < b.name
         }
     }
 
-    /// Best-rated dish, but only once something has actually been reviewed.
-    var topDish: Dish? { dishesByRating.first { $0.reviewCount > 0 } }
+    /// Best-ranked dish (needs 3+ reviews, so one review can't make it "Top").
+    var topDish: Dish? { dishesByRating.first { $0.isRanked } }
 }
 
 // MARK: - Write payloads
@@ -245,6 +260,40 @@ struct ReviewDraft: Encodable {
         var rating: Int
         var comment: String
     }
+}
+
+/// Why something was reported. Raw values match the database check.
+enum ReportReason: String, CaseIterable, Identifiable, Encodable {
+    case spam, offensive, fake, other
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .spam: "Spam or advertising"
+        case .offensive: "Offensive"
+        case .fake: "Not a real dish / fake review"
+        case .other: "Something else"
+        }
+    }
+}
+
+/// A new report about exactly one dish or one review.
+struct ReportDraft: Encodable {
+    var dishID: String?
+    var reviewID: String?
+    var reason: ReportReason
+
+    enum CodingKeys: String, CodingKey {
+        case reason
+        case dishID = "dish_id"
+        case reviewID = "review_id"
+    }
+}
+
+/// A row from the `similar_dishes` database function.
+struct SimilarDish: Decodable, Identifiable, Hashable {
+    let id: String
+    let name: String
+    let similarity: Double
 }
 
 struct ProfileUpdate: Encodable {

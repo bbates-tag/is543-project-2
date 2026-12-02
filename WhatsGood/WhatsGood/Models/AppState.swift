@@ -483,6 +483,29 @@ final class AppState {
         if selectedReviewDishID == id { selectedReviewDishID = nil }
     }
 
+    /// Near-duplicate names at this restaurant, for the "Did you mean…?"
+    /// prompt. Empty if the restaurant isn't saved yet (it has no dishes).
+    func similarDishes(restaurantID: String, name: String) async throws -> [SimilarDish] {
+        guard let backend, let dbID = restaurant(id: restaurantID)?.dbID else { return [] }
+        return try await backend.dishes.similar(restaurantID: dbID, name: name)
+    }
+
+    // MARK: - Reports
+
+    /// Reports a dish. After 3 reports the database hides it from everyone
+    /// but its creator, so reload to drop it if that just happened.
+    func reportDish(id: String, reason: ReportReason) async throws {
+        guard let backend else { throw AppError.notConfigured }
+        try await backend.reports.report(ReportDraft(dishID: id, reviewID: nil, reason: reason))
+        await loadAll()
+    }
+
+    func reportReview(id: String, dishID: String, reason: ReportReason) async throws {
+        guard let backend else { throw AppError.notConfigured }
+        try await backend.reports.report(ReportDraft(dishID: nil, reviewID: id, reason: reason))
+        await loadReviews(forDish: dishID)
+    }
+
     // MARK: - Reviews (create / update / delete)
 
     /// Adds a review, or updates the user's existing one — a user has at
