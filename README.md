@@ -1,6 +1,6 @@
 # What's Good?
 
-A SwiftUI app for iPhone and iPad. Find restaurants sorted by how close they are, then review specific dishes so other people know what's good on the menu. A dish is "good" based on its average star rating.
+A SwiftUI app for iPhone and iPad. Find real restaurants near you (live from Apple Maps), sorted by how close they are, then review specific dishes so other people know what's good on the menu. A dish is "good" based on its average star rating.
 
 BYU IS 543, Project 2 (Option 2: your own app).
 
@@ -20,7 +20,7 @@ The backend is the hosted Supabase project; there is no server to run locally. T
 ```
 WhatsGood/                  Xcode project (the app)
   WhatsGood/
-    Backend/                 SupabaseClient + service types (Auth, Restaurant, Dish, Review, Profile)
+    Backend/                 SupabaseClient + service types (Auth, Restaurant, Dish, Review, Profile) + Apple Maps search
     Models/                  Codable models, AppState (@Observable), LocationManager
     Views/                   SwiftUI screens (iPhone tabs + iPad split view)
     Components/              Reusable rows and the star rating view
@@ -28,7 +28,7 @@ WhatsGood/                  Xcode project (the app)
   Secrets.example.plist      Template for Secrets.plist (placeholders only)
 supabase/
   migrations/                Schema: tables, constraints, RLS, rating view, profile trigger
-  seed.sql                   20 SAMPLE restaurants around Provo + a few sample dishes
+  seed.sql                   Empty on purpose: restaurants come from Apple Maps
   functions/delete-account/  Edge Function that deletes the caller's account
   config.toml                Supabase CLI config
 docs/                        Earlier homework (HW 8 spec, ERD, storyboard)
@@ -55,12 +55,12 @@ The publishable key is safe to ship in an app: every table has row level securit
    supabase login
    supabase link --project-ref <YOUR-PROJECT-REF>
    ```
-3. Create the schema, load the sample data, and deploy the function:
+3. Create the schema and deploy the function:
    ```bash
-   supabase db push --include-seed
+   supabase db push --remote
    supabase functions deploy delete-account
    ```
-   No CLI? Paste `supabase/migrations/20261201000000_initial_schema.sql` and then `supabase/seed.sql` into **SQL Editor → New query → Run** in the dashboard. The Edge Function can also be created in the dashboard (**Edge Functions → Deploy a new function → Via Editor**, name it `delete-account`, paste `supabase/functions/delete-account/index.ts`).
+   No CLI? Paste each file in `supabase/migrations/` (in name order) into **SQL Editor → New query → Run** in the dashboard. The Edge Function can also be created in the dashboard (**Edge Functions → Deploy a new function → Via Editor**, name it `delete-account`, paste `supabase/functions/delete-account/index.ts`).
 4. In **Authentication → Sign In / Providers**, make sure **Email** is enabled. For an easy demo, turn **Confirm email** off.
 
 ### 2. iOS app
@@ -84,7 +84,8 @@ xcodebuild -project WhatsGood/WhatsGood.xcodeproj -scheme WhatsGood -destination
 ## Features
 
 - Email/password sign up, sign in, sign out; the session is restored on launch.
-- Restaurants sorted by distance from you (CoreLocation), with a 1/5/10/25 mi filter and search. If location is denied, distances are from BYU campus.
+- Real restaurants from Apple Maps (MapKit `MKLocalSearch`, no API key needed), sorted by distance from you (CoreLocation), with a 1/5/10/25 mi filter and search by name or food ("ramen"). If location is denied, the search centers on BYU campus.
+- A restaurant is saved to the database the first time someone adds a dish there, keyed by its Apple Maps place ID.
 - Dishes per restaurant, best average rating first. Add a dish; edit or delete dishes you created.
 - One review per dish: 1–5 stars and optional text. Edit or delete your own review; the dish's average and count are recomputed by Postgres (`dish_ratings` view).
 - Profile: change your display name, see your reviews, delete your account (Edge Function).
@@ -92,5 +93,5 @@ xcodebuild -project WhatsGood/WhatsGood.xcodeproj -scheme WhatsGood -destination
 
 ## Notes
 
-- `supabase/schema.sql` and `docs/` are the HW 8 design (MapKit restaurants, photos). Project 2 implements the simpler model in `supabase/migrations/`; see [SPEC.md](SPEC.md).
-- The restaurants in `seed.sql` are **made-up sample data** placed around Provo, UT.
+- `supabase/schema.sql` and `docs/` are the HW 8 design. Project 2 implements its model in `supabase/migrations/` (MapKit restaurants, no photos); see [SPEC.md](SPEC.md).
+- In the iOS Simulator, set a location near your restaurants (Xcode scheme → Run → Options → Default Location → `WhatsGood/BYU.gpx`, or Simulator → Features → Location). The simulator otherwise defaults to Cupertino, CA.

@@ -49,6 +49,10 @@ enum DishFormTarget: Identifiable, Hashable {
 enum LoadState: Equatable {
     case idle, loading, loaded
     case failed(String)
+
+    var isFailure: Bool {
+        if case .failed = self { true } else { false }
+    }
 }
 
 // MARK: - AppState
@@ -88,7 +92,14 @@ final class AppState {
     var profile: Profile?
 
     // Data
+    /// Restaurants saved in our database (each has dishes), with their dishes.
     var restaurants: [Restaurant] = []
+    /// Real places from the latest Apple Maps search (not saved yet).
+    var places: [Restaurant] = []
+    /// Where the Apple Maps search is in its trip.
+    var placesState: LoadState = .idle
+    /// The search text the current `places` were found with ("" = nearby).
+    private(set) var placesQuery = ""
     var myReviews: [Review] = []
     var loadState: LoadState = .idle
     /// Which dishes' reviews are being fetched right now.
@@ -123,8 +134,20 @@ final class AppState {
 
     // MARK: Lookups
 
+    /// Looks up a restaurant by its Apple Maps id *or* its database id
+    /// (dishes store the database id in `restaurantID`).
     func restaurant(id: String) -> Restaurant? {
-        restaurants.first { $0.id == id }.map(withDistance)
+        allRestaurants.first { $0.id == id || $0.dbID == id }.map(withDistance)
+    }
+
+    /// Apple Maps results merged with saved restaurants. A place that is
+    /// saved shows the saved copy (which has its dishes attached), and saved
+    /// restaurants Apple Maps didn't return this time are still included.
+    var allRestaurants: [Restaurant] {
+        let savedByPlace = Dictionary(restaurants.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let fromMaps = places.map { savedByPlace[$0.id] ?? $0 }
+        let mapIDs = Set(places.map(\.id))
+        return fromMaps + restaurants.filter { !mapIDs.contains($0.id) }
     }
 
     func dish(id: String) -> Dish? {
@@ -141,22 +164,81 @@ final class AppState {
     /// the list automatically when a new GPS fix arrives.
     var filteredRestaurants: [Restaurant] {
         let query = searchText.trimmingCharacters(in: .whitespaces)
-        return restaurants
+        // Places Apple Maps returned for this exact search text count as
+        // matches even if the name doesn't contain it ("ramen" finds a place
+        // called "Koko"). Saved restaurants also match on their dish names.
+        let mapMatches = query.isEmpty || placesQuery == query ? Set(places.map(\.id)) : []
+        return allRestaurants
             .map(withDistance)
             .filter { $0.distanceMiles <= maxDistance.rawValue }
             .filter { restaurant in
                 query.isEmpty
+                || mapMatches.contains(restaurant.id)
                 || restaurant.name.localizedCaseInsensitiveContains(query)
-                || restaurant.cuisine.localizedCaseInsensitiveContains(query)
                 || restaurant.dishes.contains { $0.name.localizedCaseInsensitiveContains(query) }
             }
             .sorted { $0.distanceMiles < $1.distanceMiles }
     }
 
-    /// Miles to the closest restaurant, ignoring the distance filter. Used to
-    /// explain an empty list when you're far from the (Provo) sample data.
+    /// Miles to the closest restaurant found, ignoring the distance filter.
+    /// Used to explain an empty list.
     var nearestRestaurantMiles: Double? {
-        restaurants.map(withDistance).map(\.distanceMiles).min()
+        allRestaurants.map(withDistance).map(\.distanceMiles).min()
+    }
+
+    // MARK: - Apple Maps search
+
+    /// What the Apple Maps search depends on. Views run
+    /// `.task(id: appState.placeQuery) { await appState.searchPlaces() }`, so
+    /// SwiftUI re-runs the search (and cancels a stale one) whenever this
+    /// changes. Coordinates are rounded to ~1 km so small GPS jitter
+    /// doesn't trigger new searches.
+    struct PlaceQuery: Hashable {
+        let latitude: Double
+        let longitude: Double
+        let miles: Double
+        let text: String
+    }
+
+    var placeQuery: PlaceQuery {
+        let here = location.current.coordinate
+        return PlaceQuery(latitude: (here.latitude * 100).rounded() / 100,
+                          longitude: (here.longitude * 100).rounded() / 100,
+                          miles: maxDistance.rawValue,
+                          text: searchText.trimmingCharacters(in: .whitespaces))
+    }
+
+    /// True while the search box has text that Apple Maps hasn't answered yet
+    /// (typing, or the request is in flight). The list shows a spinner
+    /// instead of "No Results" during that time.
+    var isSearchPending: Bool {
+        let text = searchText.trimmingCharacters(in: .whitespaces)
+        return !text.isEmpty && text != placesQuery && !placesState.isFailure
+    }
+
+    /// Searches Apple Maps around the user (or BYU) for `placeQuery`.
+    func searchPlaces() async {
+        guard let backend, authStatus == .signedIn else { return }
+        let query = placeQuery
+        if !query.text.isEmpty {
+            // Wait until typing pauses. If another keystroke changes the
+            // query, SwiftUI cancels this task and the sleep throws.
+            do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+        }
+        if places.isEmpty { placesState = .loading }
+        do {
+            let found = try await backend.places.search(
+                text: query.text.isEmpty ? nil : query.text,
+                near: location.current.coordinate,
+                radiusMiles: query.miles)
+            try Task.checkCancellation()
+            places = found
+            placesQuery = query.text
+            placesState = .loaded
+        } catch is CancellationError {
+        } catch {
+            placesState = .failed("Couldn't search Apple Maps. \(friendlyMessage(for: error))")
+        }
     }
 
     private func withDistance(_ restaurant: Restaurant) -> Restaurant {
@@ -211,6 +293,9 @@ final class AppState {
         email = ""
         profile = nil
         restaurants = []
+        places = []
+        placesState = .idle
+        placesQuery = ""
         myReviews = []
         loadState = .idle
         explorePath = []
@@ -266,7 +351,7 @@ final class AppState {
 
             restaurants = fetchedRestaurants.map { restaurant in
                 var copy = restaurant
-                copy.dishes = (dishesByRestaurant[restaurant.id] ?? []).map { dish in
+                copy.dishes = (dishesByRestaurant[restaurant.dbID ?? ""] ?? []).map { dish in
                     var dish = dish
                     dish.reviews = loadedReviews[dish.id] ?? []
                     return dish
@@ -306,7 +391,7 @@ final class AppState {
 
     /// Puts an updated dish back into its restaurant (or adds it).
     private func replaceDish(_ dish: Dish) {
-        guard let r = restaurants.firstIndex(where: { $0.id == dish.restaurantID }) else { return }
+        guard let r = restaurants.firstIndex(where: { $0.dbID == dish.restaurantID }) else { return }
         // Mutating through the array index changes the stored value.
         // (A `for restaurant in ...` loop would only change a copy, because
         // structs are value types.)
@@ -332,11 +417,25 @@ final class AppState {
     // MARK: - Dishes (create / update / delete)
 
     /// Adds a dish and returns its id. Throws so the form can show the error.
+    ///
+    /// `restaurantID` is the Apple Maps id. If this is the place's first dish,
+    /// the place is saved to the `restaurants` table first.
     @discardableResult
     func addDish(restaurantID: String, name: String, details: String, price: Double?) async throws -> String {
         guard let backend else { throw AppError.notConfigured }
+        guard let place = restaurant(id: restaurantID) else { throw AppError.restaurantNotFound }
+        let dbID: String
+        if let existing = place.dbID {
+            dbID = existing
+        } else {
+            var saved = try await backend.restaurants.save(place)
+            saved.dishes = []
+            restaurants.append(saved)
+            guard let newID = saved.dbID else { throw AppError.restaurantNotFound }
+            dbID = newID
+        }
         let id = try await backend.dishes.create(
-            DishDraft(restaurantID: restaurantID, name: name, description: details, price: price))
+            DishDraft(restaurantID: dbID, name: name, description: details, price: price))
         replaceDish(try await backend.dishes.fetch(id: id))
         return id
     }
@@ -407,8 +506,14 @@ final class AppState {
 
 enum AppError: LocalizedError {
     case notConfigured
+    case restaurantNotFound
     var errorDescription: String? {
-        "The app isn't connected to Supabase. Add Secrets.plist (see README)."
+        switch self {
+        case .notConfigured:
+            "The app isn't connected to Supabase. Add Secrets.plist (see README)."
+        case .restaurantNotFound:
+            "That restaurant couldn't be found. Go back and try again."
+        }
     }
 }
 

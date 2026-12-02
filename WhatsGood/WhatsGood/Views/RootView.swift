@@ -31,11 +31,17 @@ struct RootView: View {
                 case .signedOut:
                     SignInView()
                 case .signedIn:
-                    if horizontalSizeClass == .compact {
-                        PhoneTabView()
-                    } else {
-                        IPadSplitView()
+                    Group {
+                        if horizontalSizeClass == .compact {
+                            PhoneTabView()
+                        } else {
+                            IPadSplitView()
+                        }
                     }
+                    // Search Apple Maps for nearby restaurants. `id:` re-runs
+                    // the search (cancelling the old one) when the location,
+                    // distance filter, or search text changes.
+                    .task(id: appState.placeQuery) { await appState.searchPlaces() }
                 }
             }
         }

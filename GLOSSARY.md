@@ -13,7 +13,7 @@ The public face of a user: a unique display name shown beside their reviews and 
 _Avoid_: Account details, username
 
 **Restaurant**:
-A place to eat, stored in the restaurants table. In Project 2 these are seeded sample rows around Provo and are read-only to the app.
+A real place to eat found through Apple Maps. It is saved in the restaurants table the first time someone adds a dish there.
 _Avoid_: Place, venue, location
 
 **Rating**:

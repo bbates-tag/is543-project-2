@@ -19,7 +19,7 @@ struct RestaurantRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(restaurant.name)
                     .font(.headline)
-                Text("\(restaurant.cuisine) · \(restaurant.priceText)")
+                Text(restaurant.subtitle)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 if let top = restaurant.topDish {
