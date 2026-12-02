@@ -112,7 +112,7 @@ struct IPadExploreView: View {
         }
         .refreshable {
             await appState.loadAll()
-            await appState.searchPlaces()
+            await appState.searchPlaces(force: true)
         }
         .navigationTitle("Restaurants")
         .searchable(text: $appState.searchText, placement: .sidebar, prompt: "Restaurants, dishes")

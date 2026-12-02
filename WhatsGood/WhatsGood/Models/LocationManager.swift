@@ -20,9 +20,23 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     private(set) var authorization: CLAuthorizationStatus
 
     @ObservationIgnored private let manager = CLLocationManager()
+    /// True until the first real location fix replaces the BYU anchor.
+    @ObservationIgnored private var isUsingFallbackAnchor = true
 
     var current: CLLocation { location ?? Self.byu }
+
+    /// Where the last Apple Maps search was centered. It only moves when the
+    /// user has moved more than ~half a mile, so GPS jitter and small walks
+    /// don't trigger new searches (Apple Maps limits searches per minute).
+    private(set) var searchAnchor: CLLocation = LocationManager.byu
+    private static let reSearchDistance: CLLocationDistance = 800
     var isUsingFallback: Bool { location == nil }
+
+    /// Whether it's worth searching yet: we have a real fix, or location is
+    /// denied (BYU it is), or we've waited 5 s without one. Prevents a wasted
+    /// search around BYU while the first GPS fix is still on its way.
+    var isReadyForSearch: Bool { location != nil || isDenied || waitedTooLong }
+    private var waitedTooLong = false
     var isDenied: Bool { authorization == .denied || authorization == .restricted }
 
     override init() {
@@ -39,6 +53,10 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     /// Asks for permission the first time, then keeps the location current
     /// while the app is open (updates stop when the app is in the background).
     func start() {
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            waitedTooLong = true
+        }
         switch manager.authorizationStatus {
         case .notDetermined:
             manager.requestWhenInUseAuthorization() // shows the system prompt
@@ -67,13 +85,22 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
             } else {
                 self.manager.stopUpdatingLocation()
                 self.location = nil // fall back to BYU
+                self.searchAnchor = Self.byu
+                self.isUsingFallbackAnchor = true
             }
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let latest = locations.last else { return }
-        Task { @MainActor in self.location = latest }
+        Task { @MainActor in
+            self.location = latest
+            if self.isUsingFallbackAnchor
+                || latest.distance(from: self.searchAnchor) > Self.reSearchDistance {
+                self.searchAnchor = latest
+                self.isUsingFallbackAnchor = false
+            }
+        }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
