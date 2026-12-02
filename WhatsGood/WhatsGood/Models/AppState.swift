@@ -12,16 +12,9 @@ enum Route: Hashable {
     case dish(String)
 }
 
-/// The iPhone tabs.
+/// The tabs (iPhone: bottom tab bar; iPad: tab bar at the top).
 enum AppTab: Hashable {
     case explore, myReviews, profile
-}
-
-/// What's selected in the iPad sidebar (first column of the split view).
-enum SidebarItem: Hashable {
-    case restaurant(String)
-    case myReviews
-    case profile
 }
 
 /// Which dish the Add/Edit Review sheet is for. `.sheet(item:)` needs an
@@ -118,8 +111,11 @@ final class AppState {
     var myReviewsPath: [Route] = []
 
     // iPad navigation
-    var sidebarSelection: SidebarItem?
+    /// Explore tab: the restaurant picked in the sidebar, and its dish.
+    var selectedRestaurantID: String?
     var selectedDishID: String?
+    /// My Reviews tab: the dish whose review is picked.
+    var selectedReviewDishID: String?
 
     // Sheets and alerts
     var reviewTarget: ReviewTarget?
@@ -301,8 +297,9 @@ final class AppState {
         explorePath = []
         myReviewsPath = []
         selectedTab = .explore
-        sidebarSelection = nil
+        selectedRestaurantID = nil
         selectedDishID = nil
+        selectedReviewDishID = nil
         reviewTarget = nil
         dishFormTarget = nil
     }
@@ -457,6 +454,7 @@ final class AppState {
         explorePath.removeAll { $0 == .dish(id) }
         myReviewsPath.removeAll { $0 == .dish(id) }
         if selectedDishID == id { selectedDishID = nil }
+        if selectedReviewDishID == id { selectedReviewDishID = nil }
     }
 
     // MARK: - Reviews (create / update / delete)

@@ -50,7 +50,7 @@ The app calls the `delete-account` Edge Function with the user's session token. 
 
 ## Hosting choice
 
-**Supabase**, hosted on the public internet at `https://<project-ref>.supabase.co`.
+**Supabase**, hosted on the public internet at https://shwdsqwtpsegqekmdnwp.supabase.co.
 
 Why:
 - **No server to write or deploy.** Supabase gives a hosted Postgres database with an auto-generated REST API, so CRUD is just queries from the app.
