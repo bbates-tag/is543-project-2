@@ -44,7 +44,7 @@ struct RestaurantListView: View {
         // Pull down to reload dishes from Supabase and re-search Apple Maps.
         .refreshable {
             await appState.loadAll()
-            await appState.searchPlaces()
+            await appState.searchPlaces(force: true)
         }
         .navigationTitle("Explore")
         // `.searchable` adds the system search bar and binds it to our text.
@@ -85,11 +85,17 @@ struct DistanceFilterPicker: View {
     }
 }
 
-/// Says where distances are measured from.
+/// Says where distances are measured from, and warns when Apple Maps
+/// couldn't be reached (the list then shows only saved restaurants).
 struct LocationNote: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
+        if appState.placesState.isFailure, !appState.restaurants.isEmpty {
+            Label("Couldn't reach Apple Maps, so only restaurants with dishes are shown. Pull down to try again.",
+                  systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+        }
         if appState.location.isDenied {
             Text("Location is off, so distances are from BYU campus. You can turn it on in Settings.")
         } else if appState.location.isUsingFallback {
@@ -115,7 +121,7 @@ struct LoadStateOverlay<Empty: View>: View {
                     || appState.isSearchPending {
             ProgressView("Finding restaurants…")
         } else if isEmpty, case .failed(let message) = appState.placesState {
-            failure("Couldn't find restaurants", message) { await appState.searchPlaces() }
+            failure("Couldn't find restaurants", message) { await appState.searchPlaces(force: true) }
         } else if isEmpty {
             empty()
         }

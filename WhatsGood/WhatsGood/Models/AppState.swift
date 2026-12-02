@@ -1,4 +1,5 @@
 import Foundation
+import CoreLocation
 import Observation
 import Supabase
 
@@ -93,6 +94,9 @@ final class AppState {
     var placesState: LoadState = .idle
     /// The search text the current `places` were found with ("" = nearby).
     private(set) var placesQuery = ""
+    /// Recent Apple Maps results, so switching the distance filter back and
+    /// forth doesn't repeat searches. Cleared on pull-to-refresh.
+    @ObservationIgnored private var placeCache: [PlaceQuery: [Restaurant]] = [:]
     var myReviews: [Review] = []
     var loadState: LoadState = .idle
     /// Which dishes' reviews are being fetched right now.
@@ -197,9 +201,9 @@ final class AppState {
     }
 
     var placeQuery: PlaceQuery {
-        let here = location.current.coordinate
-        return PlaceQuery(latitude: (here.latitude * 100).rounded() / 100,
-                          longitude: (here.longitude * 100).rounded() / 100,
+        let here = location.searchAnchor.coordinate
+        return PlaceQuery(latitude: here.latitude,
+                          longitude: here.longitude,
                           miles: maxDistance.rawValue,
                           text: searchText.trimmingCharacters(in: .whitespaces))
     }
@@ -213,24 +217,33 @@ final class AppState {
     }
 
     /// Searches Apple Maps around the user (or BYU) for `placeQuery`.
-    func searchPlaces() async {
+    /// `force` skips the cache (pull-to-refresh, Try Again).
+    func searchPlaces(force: Bool = false) async {
         guard let backend, authStatus == .signedIn else { return }
         let query = placeQuery
+        if force { placeCache = [:] }
+        if let cached = placeCache[query] {
+            places = cached
+            placesQuery = query.text
+            placesState = .loaded
+            return
+        }
         if !query.text.isEmpty {
             // Wait until typing pauses. If another keystroke changes the
             // query, SwiftUI cancels this task and the sleep throws.
             do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
         }
-        if places.isEmpty { placesState = .loading }
+        if places.isEmpty || placesState.isFailure { placesState = .loading }
         do {
             let found = try await backend.places.search(
                 text: query.text.isEmpty ? nil : query.text,
-                near: location.current.coordinate,
+                near: CLLocationCoordinate2D(latitude: query.latitude, longitude: query.longitude),
                 radiusMiles: query.miles)
             try Task.checkCancellation()
             places = found
             placesQuery = query.text
             placesState = .loaded
+            placeCache[query] = found
         } catch is CancellationError {
         } catch {
             placesState = .failed("Couldn't search Apple Maps. \(friendlyMessage(for: error))")

@@ -20,8 +20,16 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
     private(set) var authorization: CLAuthorizationStatus
 
     @ObservationIgnored private let manager = CLLocationManager()
+    /// True until the first real location fix replaces the BYU anchor.
+    @ObservationIgnored private var isUsingFallbackAnchor = true
 
     var current: CLLocation { location ?? Self.byu }
+
+    /// Where the last Apple Maps search was centered. It only moves when the
+    /// user has moved more than ~half a mile, so GPS jitter and small walks
+    /// don't trigger new searches (Apple Maps limits searches per minute).
+    private(set) var searchAnchor: CLLocation = LocationManager.byu
+    private static let reSearchDistance: CLLocationDistance = 800
     var isUsingFallback: Bool { location == nil }
     var isDenied: Bool { authorization == .denied || authorization == .restricted }
 
@@ -67,13 +75,22 @@ final class LocationManager: NSObject, CLLocationManagerDelegate {
             } else {
                 self.manager.stopUpdatingLocation()
                 self.location = nil // fall back to BYU
+                self.searchAnchor = Self.byu
+                self.isUsingFallbackAnchor = true
             }
         }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let latest = locations.last else { return }
-        Task { @MainActor in self.location = latest }
+        Task { @MainActor in
+            self.location = latest
+            if self.isUsingFallbackAnchor
+                || latest.distance(from: self.searchAnchor) > Self.reSearchDistance {
+                self.searchAnchor = latest
+                self.isUsingFallbackAnchor = false
+            }
+        }
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
