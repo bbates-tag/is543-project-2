@@ -7,8 +7,8 @@ BYU IS 543, Project 2 (Option 2: your own app).
 | | |
 |---|---|
 | **Hosting platform** | [Supabase](https://supabase.com) (hosted Postgres, Auth, REST API, Edge Functions) |
-| **Deploy URL (API)** | `https://<YOUR-PROJECT-REF>.supabase.co` |
-| **Edge Function** | `https://<YOUR-PROJECT-REF>.supabase.co/functions/v1/delete-account` |
+| **Deploy URL (API)** | https://shwdsqwtpsegqekmdnwp.supabase.co |
+| **Edge Function** | https://shwdsqwtpsegqekmdnwp.supabase.co/functions/v1/delete-account |
 | **Client** | Swift / SwiftUI, iOS 17+, [supabase-swift](https://github.com/supabase/supabase-swift) 2.x |
 | **Spec** | [SPEC.md](SPEC.md) |
 | **Demo script** | [DEMO.md](DEMO.md) |
